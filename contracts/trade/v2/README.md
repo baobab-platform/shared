@@ -235,3 +235,26 @@ and failure readback are required for DEV-07/DEV-11 acceptance.
 This proposal leaves the HTTP transport, reviewed issuer profile and digest
 construction for companion approval. Schema validation alone establishes
 neither matching authority nor single-use execution.
+
+#### Adoption criteria
+
+- Reconstruct the binding in Trade from the persisted pending approval and
+  the authoritative cart or quotation. Resolve the monetary scale from the
+  governed currency contract and the threshold from exactly one effective
+  policy revision in that currency. Recheck initiator and approver separation
+  by canonical Principal, plus mandate, role, tenant, seller and Market scope.
+- Before publishing consumer pins, agree on a versioned, deterministic byte
+  encoding and distinct digest domains for purchase and authority facts.
+  Golden vectors must cover line order and quantity, discounts, tax, freight,
+  duties, handling, insurance, commercial terms, currency scale, seller,
+  Market and purchase version. Authority vectors must bind policy and
+  relationship revisions. A matching digest cannot replace live rechecks.
+- The authenticated IAM handoff must bind the challenge nonce, issuer,
+  subject, provider session, confidential BFF session, attempt and exact
+  purchase digest. Fence unique proof consumption and the attempt's immutable
+  outcome in the Trade-owned database transaction with the approval change.
+  Qualify rollback, two concurrent sessions and lost-response readback against
+  PostgreSQL before wiring the profile.
+- Review the wire contract and exact source pins with Shared, Trade, IAM, CP
+  and ZuriBeans. This proposal leaves proof envelope and transport
+  registration to that review.

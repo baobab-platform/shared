@@ -86,6 +86,20 @@ class PurchaseApprovalBindingTests(unittest.TestCase):
                 del incomplete[container][key]
                 self.assertFalse(VALIDATOR.is_valid(incomplete))
 
+    def test_revision_and_money_boundaries(self):
+        safe_max = 9007199254740991
+        self.assertTrue(VALIDATOR.is_valid(dict(BINDING, approval_revision=safe_max)))
+        self.assertTrue(VALIDATOR.is_valid(dict(BINDING, amount_minor=safe_max)))
+        for patch in (
+            {"approval_revision": safe_max + 1},
+            {"purchase": dict(BINDING["purchase"], version=0)},
+            {"step_up_rule": dict(BINDING["step_up_rule"], threshold_minor=-1)},
+            {"step_up_rule": dict(BINDING["step_up_rule"], currency="ZAR")},
+            {"proof_token": "synthetic"},
+        ):
+            with self.subTest(patch=patch):
+                self.assertFalse(VALIDATOR.is_valid(dict(BINDING, **patch)))
+
 
 if __name__ == "__main__":
     unittest.main()
