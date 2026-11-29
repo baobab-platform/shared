@@ -175,3 +175,41 @@ qualifies, and `baobab-control-plane` is never a profile audience.
 
 `validate-authorization-contracts.rb` enforces all of this, and no workload
 holds a profile yet. Run `python scripts/tests/test_authorization_contracts.py`.
+
+## Proposed private current-session risk observation
+
+`session-risk-observation.schema.json` describes the private exchange used by
+the candidate reader in IAM #202. It has no public route, catalogue binding,
+or issuance, recovery, step-up, privileged approval or business authority.
+
+- The consumer records request start and response receipt using a trusted
+  UTC clock. `observed_at` is the producer's time of the current risk
+  readback for this request. It must fall between start and receipt.
+  `recovery_checked_through` is the time through which the authoritative
+  recovery stream has been verified complete for the same session binding.
+  It must be at or before `observed_at`. Both times must be within the
+  preceding 30 seconds at receipt. The candidate reader allows no future
+  clock skew and refuses clock reversal. Further freshness checks use the
+  earlier timestamp so they never extend the watermark's lifetime.
+- A timestamp is insufficient to establish completeness. The producer must
+  resolve the authoritative recovery source and its partitions for the
+  bound session and retain the source generation, cursor positions and
+  gap-free readback behind `recovery_reference`. An unknown partition,
+  incomplete history, cursor regression or unverified reset precludes a
+  clear observation. Owners must qualify this evidence before consumption.
+- Use an authenticated private channel and a separately governed workload
+  grant. Bind each response to the expected producer, the exact outstanding
+  request tuple and a fresh, single-attempt nonce. An echoed nonce only
+  correlates the exchange. IAM Security and CP must review the transport
+  trust profile, credential rotation, revocation and replay behavior before
+  an exact-source consumer is approved.
+- Missing, stale, incomplete, contradictory, unavailable, unauthorized or
+  revoked evidence refuses assurance. A `hold` or `suspicious` observation
+  does not satisfy a clear-recovery requirement. Keep provider session IDs
+  and raw references within the server boundary. Retain original evidence
+  in restricted custody with access logging and owner-defined retention.
+  Exclude it from browser responses, routine logs, telemetry dimensions and
+  business events.
+
+JSON Schema only checks wire shape. Run
+`python scripts/tests/test_identity_runtime_contracts.py` for the shape tests.

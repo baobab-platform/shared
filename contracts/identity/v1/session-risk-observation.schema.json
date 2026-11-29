@@ -56,7 +56,7 @@
       }
     },
     "Observation": {
-      "description": "The authority echoes the exact request tuple and nonce. Both source timestamps must be current within 30 seconds. The recovery cursor may not follow the observation. Unknown, incomplete, stale or unauthorized evidence does not produce an observation.",
+      "description": "Private response shape. The producer echoes the exact request tuple and nonce. The consumer enforces the 30-second freshness window and timestamp ordering at runtime. Unknown, incomplete, stale or unauthorized evidence does not produce an observation.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -74,37 +74,19 @@
       ],
       "properties": {
         "issuer": {
-          "type": "string",
-          "format": "uri",
-          "pattern": "^https://",
-          "maxLength": 512
+          "$ref": "#/$defs/ObserveRequest/properties/issuer"
         },
         "subject": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 256
+          "$ref": "#/$defs/ObserveRequest/properties/subject"
         },
         "session_id": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 256
+          "$ref": "#/$defs/ObserveRequest/properties/session_id"
         },
         "operation": {
-          "enum": [
-            "LOGIN",
-            "BUYER_COMMIT",
-            "HIGH_VALUE_APPROVAL",
-            "CREDENTIAL_CHANGE",
-            "RECOVERY_REBIND",
-            "PRIVILEGED_GRANT",
-            "BREAK_GLASS"
-          ]
+          "$ref": "#/$defs/ObserveRequest/properties/operation"
         },
         "nonce": {
-          "type": "string",
-          "minLength": 48,
-          "maxLength": 48,
-          "pattern": "^[0-9a-f]{48}$"
+          "$ref": "#/$defs/ObserveRequest/properties/nonce"
         },
         "level": {
           "enum": [
@@ -116,7 +98,8 @@
         },
         "observed_at": {
           "type": "string",
-          "format": "date-time"
+          "format": "date-time",
+          "description": "Time of current risk readback for this request. The consumer checks it against trusted request start and receipt."
         },
         "recovery_state": {
           "enum": [
@@ -127,7 +110,8 @@
         },
         "recovery_checked_through": {
           "type": "string",
-          "format": "date-time"
+          "format": "date-time",
+          "description": "Time through which the original recovery source is verified complete for this session. The recovery reference identifies the underlying source and cursor evidence."
         },
         "risk_reference": {
           "$ref": "#/$defs/OriginalReference"

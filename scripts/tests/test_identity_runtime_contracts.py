@@ -5,6 +5,8 @@ import json
 import unittest
 from pathlib import Path
 
+from jsonschema import Draft202012Validator, FormatChecker
+
 SCRIPT = Path(__file__).resolve().parents[1] / 'validate-identity-runtime-contracts.py'
 spec = importlib.util.spec_from_file_location('runtime_contracts', SCRIPT)
 m = importlib.util.module_from_spec(spec)
@@ -92,6 +94,68 @@ class RuntimeProfiles(unittest.TestCase):
         p['capability_observations'][0]['evidence'].update(
             observed_at='2020-01-01T09:00:00Z', expires_at='2020-01-02T09:00:00Z')
         self.assertEqual([], m.validate_profile(p))
+
+
+class SessionRiskObservationShape(unittest.TestCase):
+    schema = json.loads((m.IDENTITY / "session-risk-observation.schema.json").read_text())
+    request = {
+        "issuer": "https://issuer.example.test",
+        "subject": "synthetic-subject",
+        "session_id": "synthetic-session",
+        "operation": "HIGH_VALUE_APPROVAL",
+        "nonce": "a" * 48,
+    }
+    observation = request | {
+        "level": "medium",
+        "observed_at": "2026-11-29T00:00:20Z",
+        "recovery_state": "clear",
+        "recovery_checked_through": "2026-11-29T00:00:10Z",
+        "risk_reference": "ref_synthetic_risk",
+        "recovery_reference": "ref_synthetic_recovery",
+    }
+
+    def validator(self, definition):
+        return Draft202012Validator(
+            self.schema | {"$ref": f"#/$defs/{definition}"},
+            format_checker=FormatChecker(),
+        )
+
+    def test_closed_request_and_observation_shapes(self):
+        Draft202012Validator.check_schema(self.schema)
+        for name, example in (("ObserveRequest", self.request), ("Observation", self.observation)):
+            validator = self.validator(name)
+            with self.subTest(name=name):
+                self.assertTrue(validator.is_valid(example))
+                self.assertFalse(validator.is_valid(example | {"access_token": "synthetic"}))
+                for key in example:
+                    self.assertFalse(validator.is_valid({k: v for k, v in example.items() if k != key}))
+
+    def test_request_and_response_share_tuple_constraints(self):
+        for name, example in (("ObserveRequest", self.request), ("Observation", self.observation)):
+            validator = self.validator(name)
+            for patch in (
+                {"issuer": "http://issuer.example.test"},
+                {"operation": "UNREGISTERED"},
+                {"session_id": ""},
+                {"nonce": "A" * 48},
+                {"nonce": "a" * 47},
+            ):
+                with self.subTest(name=name, patch=patch):
+                    self.assertFalse(validator.is_valid(example | patch))
+
+    def test_refuses_unknown_states_and_malformed_evidence(self):
+        validator = self.validator("Observation")
+        for patch in (
+            {"level": "unknown"},
+            {"recovery_state": "unknown"},
+            {"observed_at": "2026-11-29T00:00:20"},
+            {"recovery_checked_through": "invalid"},
+            {"risk_reference": "https://issuer.example.test/risk"},
+            {"recovery_reference": None},
+            {"authority_granted": True},
+        ):
+            with self.subTest(patch=patch):
+                self.assertFalse(validator.is_valid(self.observation | patch))
 
 
 if __name__ == '__main__':
