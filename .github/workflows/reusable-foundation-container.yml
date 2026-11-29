@@ -130,7 +130,7 @@ jobs:
           end
 
       - name: Install checksum-verified Trivy
-        if: inputs.enabled && fromJSON(inputs.exceptions)['container-scan'] == null
+        if: inputs.enabled
         env:
           TRIVY_VERSION: "0.73.0"
           TRIVY_SHA256: "2edd39da482bb4e9831962487b68f68e3928ec3137794757f54d00383d79547b"
@@ -140,8 +140,6 @@ jobs:
           # GitHub Releases intermittently returns 5xx/504 on asset downloads.
           # Retry transport failures only; never fall back to another binary,
           # release, digest, cached scanner, or a waived security result.
-          # Both checksum verification and the subsequent Trivy HIGH/CRITICAL
-          # exit-code gate remain unconditional and fail closed.
           curl -fsSL --retry 4 --retry-all-errors --retry-delay 3 --retry-max-time 240 \
             --connect-timeout 15 --max-time 65 \
             -o "$asset" "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/${asset}"
@@ -149,19 +147,129 @@ jobs:
           tar -xzf "$asset" trivy
           sudo install -m 0755 trivy /usr/local/bin/trivy
 
-      - name: Scan built image
-        if: inputs.enabled && fromJSON(inputs.exceptions)['container-scan'] == null
+      - name: Scan built image and retain sanitized findings
+        id: scan
+        if: inputs.enabled
         env:
+          IMAGE: "foundation-scan:${{ github.sha }}"
           IGNORE_UNFIXED: "${{ inputs.ignore_unfixed }}"
+          VULNERABILITY_SCAN_WAIVED: "${{ fromJSON(inputs.exceptions)['container-scan'] != null }}"
+        shell: bash
         run: |
           set -euo pipefail
-          args=(--severity HIGH,CRITICAL --exit-code 1 --skip-version-check)
-          if [[ "$IGNORE_UNFIXED" == "true" ]]; then
-            echo "::notice::Container scan ignores vulnerabilities without an upstream fix (ignore_unfixed opt-in)"
-            echo "- Container scan: unfixed vulnerabilities ignored (\`ignore_unfixed: true\`)" >> "$GITHUB_STEP_SUMMARY"
-            args+=(--ignore-unfixed)
+          private_dir="$(mktemp -d "$RUNNER_TEMP/foundation-scan-private.XXXXXX")"
+          trap 'rm -rf -- "$private_dir"' EXIT
+          if ! identity="$(docker image inspect "$IMAGE" --format '{{json .}}' | jq -ce '
+            if (.Id | type == "string" and test("^sha256:[a-f0-9]{64}$"))
+              and all(.Os, .Architecture; type == "string" and test("^[a-z0-9_]+$"))
+              and (.Variant == null or (.Variant | type == "string" and test("^[a-z0-9_]*$")))
+            then {id: .Id, os: .Os, arch: .Architecture, variant: (.Variant // "")}
+            else error("invalid local image identity") end
+          ')"; then
+            echo "::error::Cannot establish the built image identity for scanning"
+            exit 1
           fi
-          trivy image "${args[@]}" "foundation-scan:${{ github.sha }}"
+
+          scan() {
+            local kind="$1" raw="$private_dir/$1.json" status
+            shift
+            # Findings are reported in JSON, while a nonzero process exit
+            # means the scanner could not complete. Keep raw logs private.
+            trivy image --scanners "$kind" --image-src docker --exit-code 0 --skip-version-check \
+              --format json --output "$raw" "$@" "$IMAGE" >"$private_dir/$kind.log" 2>&1 || {
+              status=$?
+              echo "::error::Trivy $kind scanner failed (exit $status); no verdict was issued"
+              return 1
+            }
+            # Trivy can omit Results on an empty scan. Only a single,
+            # schema-v2 report bound to the built image can represent zero.
+            if ! jq -ces --arg image "$IMAGE" --argjson identity "$identity" '
+              def present: type == "string" and length > 0;
+              def severity: . == "UNKNOWN" or . == "LOW" or . == "MEDIUM" or . == "HIGH" or . == "CRITICAL";
+              def inventory(key):
+                if .[key] == null then [] elif (.[key] | type) == "array" then .[key]
+                else error("invalid findings list") end;
+              if length != 1 then error("expected exactly one report") else .[0] end |
+              if type == "object" and .SchemaVersion == 2
+                and .ArtifactType == "container_image" and .ArtifactName == $image
+                and (.ArtifactID | type == "string" and test("^sha256:[a-f0-9]{64}$"))
+                and .Metadata.ImageID == $identity.id
+                and .Metadata.ImageConfig.os == $identity.os
+                and .Metadata.ImageConfig.architecture == $identity.arch
+                and (.Metadata.ImageConfig.variant == $identity.variant
+                  or (.Metadata.ImageConfig.variant == null and $identity.variant == ""))
+              then . else error("unexpected report identity") end |
+              inventory("Results") |
+              if all(.[]; type == "object" and (.Target | present)) then . else error("invalid result") end |
+              {
+                vulnerabilities: [ .[] | inventory("Vulnerabilities")[] |
+                  if type == "object" and (.VulnerabilityID | present) and (.PkgName | present)
+                    and (.InstalledVersion | type == "string")
+                    and (.FixedVersion == null or (.FixedVersion | type == "string")) and (.Severity | severity)
+                  then {id: .VulnerabilityID, package: .PkgName, installed_version: .InstalledVersion,
+                        fixed_version: (.FixedVersion // ""), severity: .Severity}
+                  else error("invalid vulnerability") end
+                ],
+                secrets: [ .[] | inventory("Secrets")[] |
+                  if type == "object" and (.RuleID | type == "string" and test("^[a-zA-Z0-9_-]+$"))
+                    and (.Severity | severity)
+                  then {rule_id: .RuleID, severity: .Severity}
+                  else error("invalid secret finding") end
+                ]
+              }
+            ' "$raw" >"$private_dir/$kind-sanitized.json" 2>/dev/null; then
+              echo "::error::Trivy $kind report is missing, malformed or for a different image"
+              return 1
+            fi
+          }
+
+          # Built-in rules, all severities, and no repository-local ignores.
+          (cd "$private_dir" && scan secret --ignorefile /dev/null --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL)
+
+          vulnerability_scan=SCANNED
+          args=(--severity HIGH,CRITICAL)
+          if [[ "$VULNERABILITY_SCAN_WAIVED" == "true" ]]; then
+            vulnerability_scan=WAIVED
+            printf '%s\n' '{"vulnerabilities":[],"secrets":[]}' >"$private_dir/vuln-sanitized.json"
+          else
+            if [[ "$IGNORE_UNFIXED" == "true" ]]; then
+              echo "- Container scan: unfixed vulnerabilities ignored (ignore_unfixed: true)" >> "$GITHUB_STEP_SUMMARY"
+              args+=(--ignore-unfixed)
+            fi
+            scan vuln "${args[@]}"
+          fi
+
+          jq -es --argjson image "$identity" --arg source "$GITHUB_SHA" \
+            --arg repository "$GITHUB_REPOSITORY" --arg run "$GITHUB_RUN_ID" \
+            --arg attempt "$GITHUB_RUN_ATTEMPT" --arg workflow "$GITHUB_WORKFLOW_REF" \
+            --arg vulnerability_scan "$vulnerability_scan" --argjson ignore_unfixed "$IGNORE_UNFIXED" '
+            {schema_version: 1, evidence_type: "SCAN_EVIDENCE_ONLY", scanner: "trivy",
+             image: $image, source_commit: $source, repository: $repository,
+             run_id: $run, run_attempt: $attempt, caller_workflow_ref: $workflow,
+             vulnerability_scan: $vulnerability_scan, ignore_unfixed: $ignore_unfixed,
+             vulnerabilities: (map(.vulnerabilities) | add), secrets: (map(.secrets) | add)}
+          ' "$private_dir/secret-sanitized.json" "$private_dir/vuln-sanitized.json" >"$private_dir/evidence.json"
+          evidence_dir="$(mktemp -d "$RUNNER_TEMP/foundation-scan-evidence.XXXXXX")"
+          mv "$private_dir/evidence.json" "$evidence_dir/scan.json"
+          echo "evidence_dir=$evidence_dir" >> "$GITHUB_OUTPUT"
+          counts="$(jq -er '[.secrets | length] + [.vulnerabilities | length] | @tsv' "$evidence_dir/scan.json")"
+          read -r secret_count vuln_count <<<"$counts"
+          if (( secret_count > 0 )); then
+            echo "::error::Container image secret findings always block"
+            exit 1
+          fi
+          if (( vuln_count > 0 )); then
+            echo "::error::Container scan found blocking vulnerabilities"
+            exit 1
+          fi
+
+      - name: Upload sanitized container scan evidence
+        if: ${{ !cancelled() && steps.scan.outputs.evidence_dir != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: foundation-container-scan
+          path: ${{ steps.scan.outputs.evidence_dir }}/scan.json
+          if-no-files-found: error
 
       - name: Record container-scan exception
         if: inputs.enabled && fromJSON(inputs.exceptions)['container-scan'] != null
