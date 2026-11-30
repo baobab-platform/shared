@@ -81,17 +81,28 @@ class AcceptedV23Governance(unittest.TestCase):
 
         manifest = json.loads((ROOT / "docs/assessments/adr-shared-source-traceability-2026-11-10.json").read_text())
         self.assertEqual(list(range(1, 46)), [row["number"] for row in manifest["decisions"]])
-        documents = {
-            match.group(1): path
-            for path in (ROOT / "docs/adr").glob("ADR-*.md")
-            if (match := re.match(r"^(ADR-(?:SHARED-)?\d{3,4})(?:\b|[- ])", path.name))
-        }
+        documents = {}
+        proposed = {}
+        for path in (ROOT / "docs/adr").glob("ADR-*.md"):
+            match = re.match(r"^(ADR-(?:SHARED-)?\d{3,4})(?:\b|[- ])", path.name)
+            if not match:
+                continue
+            decision_id = match.group(1)
+            source = path.read_text(encoding="utf-8")
+            if re.search(r"^\*\*Status:\*\*\s*Proposed\b", source, re.MULTILINE):
+                proposed[decision_id] = path
+            else:
+                documents[decision_id] = path
         expected = {row["id"] for row in manifest["decisions"]}
-        self.assertEqual(expected, set(documents), "ADR folder and source audit inventory diverged")
+        self.assertEqual(expected, set(documents), "Accepted ADR folder and historical source audit inventory diverged")
+        self.assertTrue(set(proposed).isdisjoint(expected), "Proposed ADRs must not enter the accepted historical audit")
         index = (ROOT / "docs/adr/README.md").read_text()
         indexed = re.findall(r"^\|\s*\[(ADR-SHARED-\d{3})\b", index, re.MULTILINE)
         self.assertEqual(len(indexed), len(set(indexed)), "Duplicate ADR register entries")
-        self.assertEqual(expected, set(indexed), "Every ADR must have exactly one index entry")
+        self.assertEqual(expected | set(proposed), set(indexed), "Every accepted or proposed ADR must have exactly one index entry")
+        for decision_id in proposed:
+            row = next(line for line in index.splitlines() if line.startswith(f"| [{decision_id} "))
+            self.assertIn("Proposed", row, f"{decision_id} must remain visibly Proposed")
         for n in range(1, 7):
             self.assertIn(f"historical ADR-{n:04}", index, "Retain accepted legacy ADR references")
         self.assertEqual("2026-11-10", manifest["audit_date"])
