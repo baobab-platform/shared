@@ -35,3 +35,10 @@ engineering failure still blocks, a mixed or disguised change needs provider
 checks, and unavailable or failed mandatory evidence remains a blocking
 outcome. RES-01's production evidence route remains a prerequisite wherever
 RES-02 depends on it. DEV-10 programme acceptance remains a separate decision.
+
+The read-only `DEV-10 routing observation` workflow exercises this classifier
+against GitHub's exact base and head on same-repository pull requests. Its
+artifact is a `SHADOW_ONLY` receipt. This workflow uses the candidate's code
+so the receipt is useful for review and testing. It cannot serve as a protected
+routing decision. Keep existing required checks in force and use a reviewed
+classifier from a trusted ref for any eventual enforced route.
