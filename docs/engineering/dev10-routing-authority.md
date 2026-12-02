@@ -1,0 +1,30 @@
+# DEV-10 routing authority proposal
+
+ADR-SHARED-047 RES-02. Proposed for independent review. Enforcement remains inactive. The current source-matrix and repository engineering checks continue to run.
+
+## Publication and custody
+
+The release approver reviews an immutable evaluator commit and policy digest together. Record the Shared repository ID, target branch, evaluator source and artifact digest, policy digest, approved GitHub App ID and installation, check context, approval reference, effective time, expiry and revocation source. Keep this record under independent change control outside the PR and the evaluator's own write authority. Unknown, expired, revoked or unverifiable authority blocks publication of a successful verdict. A file in Shared main is insufficient where main can be changed without independent control.
+
+## Execution
+
+Use a dedicated check issuer whose credentials are unavailable to consumer jobs. The issuer fetches the target repository ID, PR base and head from GitHub. It verifies the approved evaluator and policy before interpreting the diff. Treat PR objects as data. Never run PR scripts in the issuer. Release credentials and workflow write permissions are unnecessary. A checkout failure, incomplete history, ambiguous ancestry or missing policy cannot remove an obligation.
+
+Bind the receipt to the repository, PR, exact base, exact head, policy digest, evaluator digest and issuer. Re-evaluate whenever either commit or the protected policy changes. Before publishing to the head, re-read both refs and reject an obsolete result. For a merge queue, evaluate the actual merge group and its covered entries or keep the existing unconditional checks. Do not infer a merge-group success from one PR receipt.
+
+## Required-check configuration and witnessed qualification
+
+The effective rule must require the named check from the approved integration ID. Check names alone cannot establish the issuer. Verify effective rules for the target branch, strict update requirements, bypass actors and queue behaviour. Preserve applicable checks for build, tests, dependency and secret scans. Only independently verified provider evidence can discharge an applicable provider gate.
+
+| Witness | Required observation |
+| --- | --- |
+| Candidate changes policy, classifier or workflow | Trusted evaluator retains higher-layer checks. Candidate output cannot produce the required issuer's verdict. |
+| Same check name from a different issuer | Effective rule continues to block the merge. |
+| Engineering-only candidate with a failing engineering job | Required outcome blocks. |
+| Mixed or disguised change during provider outage | Missing provider evidence blocks. |
+| Base movement, force-push, revocation or stale receipt | Prior success is unusable for the new decision. |
+| Missing issuer, timeout, conflicting checks or unavailable trust policy | No successful required verdict. |
+
+Capture actual check-run IDs, head/base SHAs, effective rules and merge refusal for these cases in a protected test target. Approval for activation is separate from approval of this proposal. Record the previous configuration and verify restoration of the unconditional gate before enabling enforcement. Do not remove an existing check while replacement behaviour is unverified.
+
+GitHub documents the status check context and integration ID in its [repository rules API](https://docs.github.com/en/rest/repos/rules).
