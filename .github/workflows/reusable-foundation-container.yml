@@ -175,7 +175,8 @@ jobs:
             shift
             # Findings are reported in JSON, while a nonzero process exit
             # means the scanner could not complete. Keep raw logs private.
-            trivy image --scanners "$kind" --image-src docker --exit-code 0 --skip-version-check \
+            trivy image --config "" --ignorefile "" --secret-config "" \
+              --scanners "$kind" --image-src docker --exit-code 0 --skip-version-check \
               --format json --output "$raw" "$@" "$IMAGE" >"$private_dir/$kind.log" 2>&1 || {
               status=$?
               echo "::error::Trivy $kind scanner failed (exit $status); no verdict was issued"
@@ -223,8 +224,9 @@ jobs:
             fi
           }
 
-          # Built-in rules, all severities, and no repository-local ignores.
-          (cd "$private_dir" && scan secret --ignorefile /dev/null --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL)
+          # Both scans run outside the consumer checkout and use built-in policy.
+          cd "$private_dir"
+          scan secret --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
 
           vulnerability_scan=SCANNED
           args=(--severity HIGH,CRITICAL)

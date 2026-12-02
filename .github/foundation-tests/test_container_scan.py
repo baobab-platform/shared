@@ -45,6 +45,10 @@ class ContainerScanTest(unittest.TestCase):
                     (root / f"{kind}-fixture").write_text(
                         payload if isinstance(payload, str) else json.dumps(payload)
                     )
+            checkout = root / "checkout"
+            checkout.mkdir()
+            for name in ("trivy.yaml", ".trivyignore", "trivy-secret.yaml"):
+                (checkout / name).write_text("synthetic untrusted scanner configuration")
             docker = root / "docker"
             docker.write_text(
                 "#!/usr/bin/env bash\n"
@@ -55,9 +59,13 @@ class ContainerScanTest(unittest.TestCase):
             trivy.write_text(
                 """#!/usr/bin/env bash
 set -eu
-kind= output=
+kind= output= config=unset ignorefile=unset secret_config=unset
+[[ "${PWD%/*}" == "$RUNNER_TEMP" && "${PWD##*/}" == foundation-scan-private.* ]]
 while (( $# )); do
   case $1 in
+    --config) config=$2; shift ;;
+    --ignorefile) ignorefile=$2; shift ;;
+    --secret-config) secret_config=$2; shift ;;
     --scanners) kind=$2; shift ;;
     --output) output=$2; shift ;;
     --exit-code) test "$2" = 0; shift ;;
@@ -94,7 +102,7 @@ fi
                 "FAIL_SCANNER": "yes" if fail_scanner else "no",
             }
             run = subprocess.run(
-                ["bash", "-c", SCAN], cwd=root, env=env, capture_output=True, text=True, timeout=15
+                ["bash", "-c", SCAN], cwd=checkout, env=env, capture_output=True, text=True, timeout=15
             )
             evidence_paths = list(root.glob("foundation-scan-evidence.*/scan.json"))
             self.assertLessEqual(len(evidence_paths), 1)
