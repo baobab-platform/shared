@@ -32,7 +32,9 @@ jobs:
           source = "eb9fb92f043c782acff5d87c77301d9a9e8b80dd"
           credentials = base64.b64encode(f"{os.environ['GITHUB_ACTOR']}:{os.environ['PACKAGE_TOKEN']}".encode()).decode()
           query = urllib.parse.urlencode({"service": "ghcr.io", "scope": f"repository:{repo}:pull"})
-          with urllib.request.urlopen(urllib.request.Request(f"{registry}/token?{query}", headers={"Authorization": f"Basic {credentials}"}), timeout=15) as response:
+          token_request = urllib.request.Request(f"{registry}/token?{query}")
+          token_request.add_unredirected_header("Authorization", f"Basic {credentials}")
+          with urllib.request.urlopen(token_request, timeout=15) as response:
               pull_token = json.load(response)["token"]
           accept = ", ".join((
               "application/vnd.oci.image.index.v1+json",
@@ -43,7 +45,8 @@ jobs:
           root = f"{registry}/v2/{repo}"
 
           def read(url):
-              request = urllib.request.Request(url, headers={"Authorization": f"Bearer {pull_token}", "Accept": accept})
+              request = urllib.request.Request(url, headers={"Accept": accept})
+              request.add_unredirected_header("Authorization", f"Bearer {pull_token}")
               with urllib.request.urlopen(request, timeout=20) as response:
                   raw = response.read(2_000_001)
                   if len(raw) > 2_000_000:
