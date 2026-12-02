@@ -51,8 +51,8 @@ jobs:
               request.add_unredirected_header("Authorization", f"Bearer {token}")
               try:
                   with urllib.request.urlopen(request, timeout=20) as response:
-                      raw = response.read(2_000_001)
-                      if len(raw) > 2_000_000:
+                      raw = response.read(64_000_001)
+                      if len(raw) > 64_000_000:
                           raise ValueError("unexpected OCI index size")
                       header = response.headers.get("Docker-Content-Digest")
                       if header and header != f"sha256:{hashlib.sha256(raw).hexdigest()}":
@@ -106,10 +106,18 @@ jobs:
                   blob = layer.get("digest", "")
                   media = layer.get("mediaType", "")
                   item = {"digest": blob, "media_type": media, "expected_file": expected_files.get(blob)}
-                  if re.fullmatch(r"sha256:[a-f0-9]{64}", blob) and "json" in media and layer.get("size", 2_000_001) <= 2_000_000:
+                  if re.fullmatch(r"sha256:[a-f0-9]{64}", blob) and "json" in media and layer.get("size", 64_000_001) <= 64_000_000:
                       try:
                           blob_status, payload, _ = get(f"blobs/{blob}")
                           item.update({"http_status": blob_status, "source_match": blob_status == 200 and contains_source(payload)})
+                          envelope = payload.get("dsseEnvelope", {})
+                          encoded = envelope.get("payload")
+                          if isinstance(encoded, str):
+                              try:
+                                  statement = json.loads(base64.b64decode(encoded, validate=True))
+                                  item["predicate_type"] = statement.get("predicateType")
+                              except (ValueError, UnicodeError):
+                                  item["predicate_type"] = None
                       except json.JSONDecodeError:
                           item["status"] = "non_json_payload"
                   else:
