@@ -10,6 +10,8 @@ on:
       - "scripts/test-foundation.sh"
       - "scripts/dev10_gate_routing.py"
       - "scripts/tests/test_dev10_gate_routing.py"
+      - "contracts/development-environment/v2/**"
+      - "scripts/engineering_profile.py"
       - "templates/caller-foundation-repository-gates.yml"
       - "docs/governance/foundation-ci-*.md"
   push:
@@ -22,6 +24,8 @@ on:
       - "scripts/test-foundation.sh"
       - "scripts/dev10_gate_routing.py"
       - "scripts/tests/test_dev10_gate_routing.py"
+      - "contracts/development-environment/v2/**"
+      - "scripts/engineering_profile.py"
       - "templates/caller-foundation-repository-gates.yml"
 
 permissions:
