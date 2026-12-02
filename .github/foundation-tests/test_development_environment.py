@@ -1,5 +1,8 @@
 """Actual workspace image/capability checks; never container acceptance."""
 import importlib.util
+import sys
+from jsonschema import ValidationError
+
 import json
 from pathlib import Path
 import tempfile
@@ -109,6 +112,35 @@ validation:
             with self.assertRaises(ValueError):m.check(root,CAT)
             (root/'.devcontainer/devcontainer.json').write_text(json.dumps({'image':IMAGE,'dockerComposeFile':'unused.yml'}))
             with self.assertRaises(ValueError):m.check(root,CAT)
+
+
+class EngineeringProfileTests(unittest.TestCase):
+    def setUp(self):
+        sys.path.insert(0, str(ROOT / "scripts"))
+        self.addCleanup(sys.path.pop, 0)
+        from engineering_profile import compatible
+        self.check = compatible
+        self.schema = json.loads((ROOT / "contracts/development-environment/v2/engineering-profile.schema.json").read_text())
+        self.profile = {"schema": "engineering-profile.v2", "repository": "baobab-platform/shared",
+                        "workload": "fixtures", "platform": "linux/amd64",
+                        "capabilities": {"languages.python": ["3.14.1"]}}
+        self.claim = {key: self.profile[key] for key in ("repository", "workload", "platform")}
+        self.claim["versions"] = {"languages.python": "3.14.1"}
+
+    def test_exact_scoped_versions(self):
+        self.assertTrue(self.check(self.schema, self.profile, **self.claim))
+        for key, value in (("platform", "linux/arm64"), ("workload", "release"),
+                           ("repository", "baobab-platform/baobab-iam"), ("versions", {}),
+                           ("versions", {"languages.python": "3.13.9"})):
+            with self.subTest(key=key, value=value):
+                self.assertFalse(self.check(self.schema, self.profile, **{**self.claim, key: value}))
+
+    def test_profile_rejects_wildcards_and_qualification_claims(self):
+        for extra in ({"qualification": "QUALIFIED_NATIVE_CI"},
+                      {"capabilities": {"languages.python": ["3.14.x"]}},
+                      {"capabilities": {}}):
+            with self.subTest(extra=extra), self.assertRaises(ValidationError):
+                self.check(self.schema, {**self.profile, **extra}, **self.claim)
 
 
 if __name__=='__main__':unittest.main()

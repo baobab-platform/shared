@@ -8,6 +8,8 @@ on:
       - ".github/workflows/reusable-foundation-*.yml"
       - ".github/foundation-tests/**"
       - "scripts/test-foundation.sh"
+      - "contracts/development-environment/v2/**"
+      - "scripts/engineering_profile.py"
       - "templates/caller-foundation-repository-gates.yml"
       - "docs/governance/foundation-ci-*.md"
   push:
@@ -18,6 +20,8 @@ on:
       - ".github/workflows/reusable-foundation-*.yml"
       - ".github/foundation-tests/**"
       - "scripts/test-foundation.sh"
+      - "contracts/development-environment/v2/**"
+      - "scripts/engineering_profile.py"
       - "templates/caller-foundation-repository-gates.yml"
 
 permissions:
