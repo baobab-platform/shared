@@ -18,6 +18,7 @@ python3 -B -m unittest discover -s .github/foundation-tests -p test_container_sc
 python3 .github/foundation-tests/test_contracts.py
 python3 .github/foundation-tests/test_workflow_wiring.py
 python3 .github/foundation-tests/test_caller_template.py
+python3 -B -m unittest discover -s scripts/tests -p test_dev10_r1.py
 python3 .github/foundation-tests/test_org_conformance.py
 ruby .github/foundation-tests/test_policy.rb
 
