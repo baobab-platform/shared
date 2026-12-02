@@ -1,0 +1,203 @@
+name: ADR-SHARED-047 RES-01 v1.5.1 evidence inspection
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/res-01-v151-content.yml'
+permissions:
+  packages: read
+jobs:
+  inspect:
+    if: github.head_ref == 'qualification/res-01-v151-content' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: amd64
+            digest: sha256:faf9022ef06288767651a0ec1071d5199bc2b645f2cf7ada50477774dd297eed
+          - variant: arm64
+            digest: sha256:faf9022ef06288767651a0ec1071d5199bc2b645f2cf7ada50477774dd297eed
+    steps:
+      - name: Inspect immutable image filesystem without executing it
+        env:
+          PACKAGE_TOKEN: ${{ github.token }}
+          DIGEST: ${{ matrix.digest }}
+          VARIANT: ${{ matrix.variant }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="ghcr.io/baobab-platform/baobab-dev@$DIGEST"
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+          printf '%s' "$PACKAGE_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin >/dev/null
+          docker pull --platform linux/$VARIANT "$image"
+          unset PACKAGE_TOKEN
+          docker image inspect "$image" --format 'Source revision label: {{index .Config.Labels "org.opencontainers.image.revision"}}'
+          container="$(docker create --pull=never --entrypoint /bin/false --platform linux/$VARIANT "$image")"
+          trap 'docker rm -v "$container" >/dev/null; docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+          cat > "$RUNNER_TEMP/check-source-files.py" <<'PY'
+          import hashlib
+          import json
+          import os
+          import sys
+          import tarfile
+          from pathlib import PurePosixPath
+
+          expected = {
+              "capabilities.yaml": "fa04f8ecc4d0a7eb351e7785e421d9d3b325999829c7c27ef93cecbf67e34b12",
+              "versions.lock": "3927b97b904cf8871b6d00d08d80ea63a2b514d2c7425d694bc481d51360d2ac",
+          }
+          manifests = {"release-manifest.json", "release-manifest.yaml", "toolchain-manifest.json", "image-manifest.json"}
+          found = {name: [] for name in set(expected) | manifests}
+          with tarfile.open(fileobj=sys.stdin.buffer, mode="r|*") as archive:
+              for member in archive:
+                  name = PurePosixPath(member.name).name
+                  if name not in found:
+                      continue
+                  actual = None
+                  if member.isfile() and member.size <= 10_000_000:
+                      with archive.extractfile(member) as file:
+                          actual = hashlib.file_digest(file, "sha256").hexdigest()
+                  found[name].append({"path": member.name, "regular_file": member.isfile(), "sha256": actual, "exact_hash_match": actual == expected[name] if name in expected else None})
+          print(json.dumps({"variant": os.environ["VARIANT"], "digest": os.environ["DIGEST"], "files": found}))
+          PY
+          docker export "$container" | python3 "$RUNNER_TEMP/check-source-files.py"
+  attestations:
+    if: github.head_ref == 'qualification/res-01-v151-content' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    env:
+      DIGEST: sha256:faf9022ef06288767651a0ec1071d5199bc2b645f2cf7ada50477774dd297eed
+    steps:
+      - name: Authenticate registry access for attestation verification
+        env:
+          PACKAGE_TOKEN: ${{ github.token }}
+        run: printf '%s' "$PACKAGE_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin >/dev/null
+      - name: Inspect OCI referrer manifests and bounded JSON evidence
+        env:
+          PACKAGE_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+        shell: python
+        run: |
+          import base64
+          import hashlib
+          import json
+          import os
+          import re
+          import subprocess
+          import tempfile
+          from pathlib import Path
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+
+          host = "https://ghcr.io"
+          repo = "baobab-platform/baobab-dev"
+          digest = os.environ["DIGEST"]
+          query = urllib.parse.urlencode({"scope": f"repository:{repo}:pull", "service": "ghcr.io"})
+          credential = base64.b64encode(f"{os.environ['GITHUB_ACTOR']}:{os.environ['PACKAGE_TOKEN']}".encode()).decode()
+          request = urllib.request.Request(f"{host}/token?{query}")
+          request.add_unredirected_header("Authorization", f"Basic {credential}")
+          with urllib.request.urlopen(request, timeout=20) as response:
+              token = json.load(response)["token"]
+          root = f"{host}/v2/{repo}"
+          repo_image = f"{host.removeprefix('https://')}/{repo}@{digest}"
+
+          def get(path):
+              request = urllib.request.Request(f"{root}/{path}", headers={"Accept": "application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json"})
+              request.add_unredirected_header("Authorization", f"Bearer {token}")
+              try:
+                  with urllib.request.urlopen(request, timeout=20) as response:
+                      raw = response.read(64_000_001)
+                      if len(raw) > 64_000_000:
+                          raise ValueError("unexpected OCI index size")
+                      header = response.headers.get("Docker-Content-Digest")
+                      if header and header != f"sha256:{hashlib.sha256(raw).hexdigest()}":
+                          raise ValueError("OCI index digest mismatch")
+                      return response.status, json.loads(raw), bool(response.headers.get("Link"))
+              except urllib.error.HTTPError as error:
+                  return error.code, {}, False
+
+          route = "referrers-api"
+          status, index, paginated = get(f"referrers/{digest}")
+          if status == 404:
+              route = "referrers-tag-fallback"
+              status, index, paginated = get("manifests/" + digest.replace(":", "-", 1))
+          refs = [
+              {"digest": item["digest"], "artifact_type": item.get("artifactType")}
+              for item in index.get("manifests", [])
+              if re.fullmatch(r"sha256:[a-f0-9]{64}", item.get("digest", ""))
+          ]
+          print(json.dumps({"subject": digest, "route": route, "http_status": status, "descriptors": refs, "paginated": paginated}))
+
+          expected_files = {
+              "sha256:fa04f8ecc4d0a7eb351e7785e421d9d3b325999829c7c27ef93cecbf67e34b12": "capabilities.yaml",
+              "sha256:3927b97b904cf8871b6d00d08d80ea63a2b514d2c7425d694bc481d51360d2ac": "versions.lock",
+          }
+          source = "eb9fb92f043c782acff5d87c77301d9a9e8b80dd"
+
+          def contains_source(document):
+              queue = [document]
+              while queue:
+                  node = queue.pop()
+                  if isinstance(node, list):
+                      queue.extend(node)
+                  elif isinstance(node, dict):
+                      queue.extend(node.values())
+                      payload = node.get("payload")
+                      if isinstance(payload, str):
+                          try:
+                              if source.encode() in base64.b64decode(payload, validate=True):
+                                  return True
+                          except ValueError:
+                              pass
+                  elif isinstance(node, str) and source in node:
+                      return True
+              return False
+
+          for descriptor in refs:
+              ref = descriptor["digest"]
+              ref_status, manifest, _ = get(f"manifests/{ref}")
+              children = []
+              for layer in manifest.get("layers", []):
+                  blob = layer.get("digest", "")
+                  media = layer.get("mediaType", "")
+                  item = {"digest": blob, "media_type": media, "expected_file": expected_files.get(blob)}
+                  if re.fullmatch(r"sha256:[a-f0-9]{64}", blob) and "json" in media and layer.get("size", 64_000_001) <= 64_000_000:
+                      try:
+                          blob_status, payload, _ = get(f"blobs/{blob}")
+                          item.update({"http_status": blob_status, "source_match": blob_status == 200 and contains_source(payload)})
+                          envelope = payload.get("dsseEnvelope", {})
+                          encoded = envelope.get("payload")
+                          if isinstance(encoded, str):
+                              try:
+                                  statement = json.loads(base64.b64decode(encoded, validate=True))
+                                  item["predicate_type"] = statement.get("predicateType")
+                              except (ValueError, UnicodeError):
+                                  item["predicate_type"] = None
+                      except json.JSONDecodeError:
+                          item["status"] = "non_json_payload"
+                  else:
+                      item["status"] = "outside_json_probe"
+                  if item.get("http_status") == 200 and item.get("predicate_type"):
+                      predicate = statement.get("predicate", {})
+                      workflow = predicate.get("buildDefinition", {}).get("externalParameters", {}).get("workflow")
+                      details = predicate.get("runDetails", {})
+                      item["reported_workflow"] = workflow
+                      item["reported_builder"] = details.get("builder", {}).get("id")
+                      item["reported_invocation"] = details.get("metadata", {}).get("invocationId")
+                      with tempfile.TemporaryDirectory() as temp:
+                          bundle = Path(temp) / "bundle.json"
+                          bundle.write_text(json.dumps(payload))
+                          result = subprocess.run([
+                              "gh", "attestation", "verify", f"oci://{repo_image}", "--bundle", str(bundle),
+                              "--repo", repo, "--signer-repo", repo, "--source-repo", repo,
+                              "--source-digest", "13493b24d6af1a9e7bddf7df9be555d1c06a635d",
+                              "--predicate-type", item["predicate_type"], "--deny-self-hosted-runners"
+                          ], text=True, capture_output=True, timeout=60)
+                          item["verification_exit"] = result.returncode
+                          item["verification_summary"] = (result.stdout if result.returncode == 0 else result.stderr)[-1100:]
+                  children.append(item)
+              print(json.dumps({"referrer": ref, "http_status": ref_status, "oci_subject": manifest.get("subject", {}).get("digest"),
+                                "layers": children}, sort_keys=True))
