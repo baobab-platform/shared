@@ -202,6 +202,9 @@ assert approved_runner("verify-contract-build-push-action.yml", "no-publish-buil
 assert approved_runner("native-python-governance.yml", "observe", NATIVE_PYTHON_RUNNER)
 assert not approved_runner("unreviewed.yml", "build", NATIVE_PYTHON_RUNNER)
 assert not approved_runner("native-python-governance.yml", "other", NATIVE_PYTHON_RUNNER)
+native_python, native_python_text = load("native-python-governance.yml")
+assert native_python["jobs"]["observe"]["runs-on"] == NATIVE_PYTHON_RUNNER
+assert 'test "$ID/$VERSION_ID" = "ubuntu/24.04"' in native_python_text
 assert not approved_runner("unreviewed.yml", "build", OCI_PLATFORM_RUNNER)
 assert not approved_runner("verify-contract-build-push-action.yml", "other", OCI_PLATFORM_RUNNER)
 assert not approved_runner("verify-contract-build-push-action.yml", "no-publish-build", "${{ vars.RUNNER }}")
