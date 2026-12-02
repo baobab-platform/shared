@@ -3,6 +3,7 @@ from contextlib import redirect_stdout
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -114,6 +115,32 @@ class RecoveryPreflightTests(unittest.TestCase):
         self.assertEqual(report["qualification"], "BLOCKED_UNVERIFIED_PROVENANCE")
         self.assertEqual(report["source_sha"], self.policy["source_sha"])
         self.assertEqual(report["policy_sha256"], self.policy_digest)
+
+    def test_symlinked_snapshot_components_are_refused(self):
+        for path in (self.snapshot, self.snapshot / "config", self.capabilities, self.versions):
+            with self.subTest(path=path):
+                external = self.snapshot.parent / "external"
+                path.rename(external)
+                path.symlink_to(external, target_is_directory=external.is_dir())
+                output = io.StringIO()
+                with redirect_stdout(output), self.assertRaises(OSError):
+                    self.preflight()
+                self.assertEqual(output.getvalue(), "")
+                path.unlink()
+                external.rename(path)
+
+    def test_fifo_and_oversize_source_are_refused(self):
+        self.versions.unlink()
+        os.mkfifo(self.versions)
+        output = io.StringIO()
+        with redirect_stdout(output), self.assertRaisesRegex(ValueError, "regular"):
+            self.preflight()
+        self.versions.unlink()
+        with self.versions.open("wb") as stream:
+            stream.truncate(check_dev10_matrix.MAX_EVIDENCE_BYTES + 1)
+        with redirect_stdout(output), self.assertRaisesRegex(ValueError, "oversize"):
+            self.preflight()
+        self.assertEqual(output.getvalue(), "")
 
     def test_missing_snapshot_file_stops_verification(self):
         self.versions.unlink()
