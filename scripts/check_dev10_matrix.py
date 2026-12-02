@@ -14,7 +14,33 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def check(provider=None):
+def read_provider_files(root, expected):
+    files = {}
+    for path, key in (
+        ('config/capabilities.yaml', 'capabilities_sha256'),
+        ('config/versions.lock', 'versions_lock_sha256'),
+    ):
+        data = (root / path).read_bytes()
+        require(hashlib.sha256(data).hexdigest() == expected[key], f'provider evidence digest mismatch: {path}')
+        files[path] = data
+    return files
+
+
+def check_provider_profiles(capabilities):
+    raw = yaml.safe_load(capabilities)['capabilities']
+
+    def flatten(value, prefix=''):
+        return [cap for key, child in value.items() if key != 'extends' for cap in (flatten(child, prefix + key + '.') if isinstance(child, dict) else [prefix + key])]
+
+    catalogue = json.loads((ROOT / '.baobab/environment-profiles.json').read_text())
+    for name, policy in catalogue['profiles'].items():
+        expected = flatten(raw[name])
+        if 'extends' in raw[name]:
+            expected += flatten(raw[raw[name]['extends']])
+        require(set(policy['capabilities']) == set(expected), 'profile capability drift')
+
+
+def check_read_model():
     matrix = json.loads((ROOT / '.baobab/dev10-toolchain-matrix.json').read_text())
     require(matrix['schema'] == 'dev10-toolchain-matrix.v1', 'invalid DEV-10 matrix')
     require(matrix['purpose'] == 'READ_MODEL_NOT_AUTHORITY', 'invalid DEV-10 matrix')
@@ -37,25 +63,61 @@ def check(provider=None):
         require(re.fullmatch('[a-f0-9]{40}', r['source_sha']), 'invalid DEV-10 matrix')
         require(r['fresh_codespace_observed'] is False and r['upgrade_branch_qualified'] is False, 'invalid DEV-10 matrix')
         require(r['evidence_urls'] == ['https://github.com/baobab-platform/' + r['repo'] + '/tree/' + r['source_sha']], 'invalid DEV-10 matrix')
-    if provider is not None:
-        source = matrix['provider']
-        sha = subprocess.run(['git', '-C', str(provider), 'rev-parse', 'HEAD'], capture_output=True, text=True, check=True).stdout.strip()
-        require(sha == source['source_sha'], 'provider checkout must equal observed immutable source')
-        for path, key in [('config/capabilities.yaml', 'capabilities_sha256'), ('config/versions.lock', 'versions_lock_sha256')]:
-            require(hashlib.sha256((provider / path).read_bytes()).hexdigest() == source[key], 'invalid DEV-10 matrix')
-        raw = yaml.safe_load((provider / 'config/capabilities.yaml').read_text())['capabilities']
+    return matrix['provider']
 
-        def flatten(value, prefix=''):
-            return [cap for key, child in value.items() if key != 'extends' for cap in (flatten(child, prefix + key + '.') if isinstance(child, dict) else [prefix + key])]
-        catalogue = json.loads((ROOT / '.baobab/environment-profiles.json').read_text())
-        for name, policy in catalogue['profiles'].items():
-            expected = flatten(raw[name])
-            if 'extends' in raw[name]:
-                expected += flatten(raw[raw[name]['extends']])
-            require(set(policy['capabilities']) == set(expected), 'profile capability drift')
+
+def check(provider=None):
+    source = check_read_model()
+    if provider is None:
+        print('VALID_DEV10_MATRIX_READ_MODEL; provider source unchecked')
+        return
+
+    sha = subprocess.run(['git', '-C', str(provider), 'rev-parse', 'HEAD'], capture_output=True, text=True, check=True).stdout.strip()
+    require(sha == source['source_sha'], 'provider checkout must equal observed immutable source')
+    files = read_provider_files(provider, source)
+    check_provider_profiles(files['config/capabilities.yaml'])
     print('VALID_DEV10_SOURCE_MATRIX; no Codespace, fleet upgrade or database migration qualification')
+
+
+def preflight(snapshot, policy_path, expected_policy_digest):
+    policy_bytes = policy_path.read_bytes()
+    require(
+        hashlib.sha256(policy_bytes).hexdigest() == expected_policy_digest,
+        'recovery policy digest does not match the independently supplied digest',
+    )
+    policy = json.loads(policy_bytes)
+    source = check_read_model()
+    require(policy['schema'] == 'dev10-source-recovery-preflight.v1', 'unsupported recovery policy')
+    require(policy['repository'] == 'baobab-platform/baobab-dev', 'unexpected provider repository')
+    for field in ('source_sha', 'capabilities_sha256', 'versions_lock_sha256'):
+        require(policy[field] == source[field], f'protected recovery policy and matrix disagree: {field}')
+
+    files = read_provider_files(snapshot, policy)
+    check_provider_profiles(files['config/capabilities.yaml'])
+    print(json.dumps({
+        'status': 'PREFLIGHT_PASSED',
+        'qualification': 'BLOCKED_UNVERIFIED_PROVENANCE',
+        'repository': policy['repository'],
+        'source_sha': policy['source_sha'],
+        'policy_sha256': expected_policy_digest,
+    }, sort_keys=True))
+
+
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--provider-root', type=Path)
-    check(p.parse_args().provider_root)
-
+    source = p.add_mutually_exclusive_group()
+    source.add_argument('--provider-root', type=Path)
+    source.add_argument('--snapshot-preflight', type=Path)
+    p.add_argument('--recovery-policy', type=Path)
+    p.add_argument('--expected-recovery-policy-sha256')
+    args = p.parse_args()
+    if args.snapshot_preflight is not None:
+        if args.recovery_policy is None or not re.fullmatch(
+            '[a-f0-9]{64}', args.expected_recovery_policy_sha256 or ''
+        ):
+            p.error('snapshot preflight requires a recovery policy and its independently supplied SHA-256')
+        preflight(args.snapshot_preflight, args.recovery_policy, args.expected_recovery_policy_sha256)
+    else:
+        if args.recovery_policy is not None or args.expected_recovery_policy_sha256 is not None:
+            p.error('recovery policy arguments require --snapshot-preflight')
+        check(args.provider_root)

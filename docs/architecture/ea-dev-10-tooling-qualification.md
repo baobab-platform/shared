@@ -106,6 +106,41 @@ Codespaces readiness, language feature execution, successful database migration
 or a safe newly released image. `scripts/check_dev10_matrix.py` checks the source
 cohort, flags, provider commit, exact configuration hashes and profile capabilities.
 
+### Historical provider evidence intake (ADR-SHARED-047 RES-01)
+
+The pinned source matrix uses baobab-dev commit
+`eb9fb92f043c782acff5d87c77301d9a9e8b80dd`. The Shared matrix records historical
+digests for `config/capabilities.yaml` and `config/versions.lock`. These
+observations help identify candidate bytes. The protected recovery policy must
+come from a separately authorised custody record.
+
+Place an authorised archive's original bytes under `SNAPSHOT/config/`. Run
+the preflight from a reviewed Shared checkout with the exact recovery policy
+and its expected SHA-256 obtained through independent protected custody:
+
+```sh
+python3 -B scripts/check_dev10_matrix.py --snapshot-preflight "$SNAPSHOT" \
+  --recovery-policy "$PROTECTED_POLICY_FILE" \
+  --expected-recovery-policy-sha256 "$PROTECTED_POLICY_SHA256"
+```
+
+The preflight policy JSON contains `schema`
+(`dev10-source-recovery-preflight.v1`), `repository`
+(`baobab-platform/baobab-dev`), `source_sha`, `capabilities_sha256` and
+`versions_lock_sha256`. An archive, its adjacent manifest, or a proposed change
+to Shared cannot supply its own expected policy digest. The preflight verifies
+the exact policy bytes, checks agreement with the read model and runs the
+existing byte and capability checks without contacting baobab-dev. It reports
+`PREFLIGHT_PASSED` with qualification `BLOCKED_UNVERIFIED_PROVENANCE`.
+
+The qualification owner needs the authorised source archive, original
+provenance and any applicable signatures, approval references and freshness or
+revocation policy before enabling snapshot qualification. A successful preflight
+does not validate those claims. The existing mandatory source-matrix job uses
+the pinned checkout until the equivalent protected route has been reviewed and
+verified. Track deferred qualification in [Shared #475](https://github.com/baobab-platform/shared/issues/475).
+
+
 The initial published-image observation is
 [owner run 40181062042](https://github.com/baobab-platform/baobab-dev/actions/runs/40181062042),
 review candidate `274b6faf31fcfdddc31cbc2edcb7d302a1453cdf`.
