@@ -63,6 +63,14 @@ jobs:
               except urllib.error.HTTPError as error:
                   return error.code, {}, False
 
+          index_status, image_index, _ = get(f"manifests/{digest}")
+          platforms = [
+              {"architecture": entry.get("platform", {}).get("architecture"), "digest": entry.get("digest")}
+              for entry in image_index.get("manifests", [])
+              if entry.get("platform", {}).get("os") == "linux"
+          ]
+          print(json.dumps({"image_index_status": index_status, "platforms": platforms}))
+
           route = "referrers-api"
           status, index, paginated = get(f"referrers/{digest}")
           if status == 404:
@@ -146,6 +154,13 @@ jobs:
                               "--predicate-type", item["predicate_type"], "--deny-self-hosted-runners"
                           ], text=True, capture_output=True, timeout=60)
                           item["verification_exit"] = result.returncode
+                          certificate = payload.get("verificationMaterial", {}).get("certificate", {}).get("rawBytes")
+                          if isinstance(certificate, str):
+                              cert = subprocess.run(
+                                  ["openssl", "x509", "-inform", "DER", "-noout", "-ext", "subjectAltName"],
+                                  input=base64.b64decode(certificate, validate=True), capture_output=True, check=True)
+                              item["certificate_identity"] = cert.stdout.decode().strip()
+                          item["verified_cli_message"] = result.stderr.strip()[:1200] if result.returncode == 0 else None
                           item["verification_summary"] = (result.stdout if result.returncode == 0 else result.stderr)[:1200]
                   children.append(item)
               print(json.dumps({"referrer": ref, "http_status": ref_status, "oci_subject": manifest.get("subject", {}).get("digest"),
