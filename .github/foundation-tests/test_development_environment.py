@@ -135,6 +135,28 @@ class EngineeringProfileTests(unittest.TestCase):
             with self.subTest(key=key, value=value):
                 self.assertFalse(self.check(self.schema, self.profile, **{**self.claim, key: value}))
 
+    def test_unapproved_extra_capabilities_fail_closed(self):
+        for versions in (
+            {"languages.python": "3.14.1", "languages.rust": "1.90.0"},
+            {"languages.python": "3.14.1", "unrecognised.capability": "1.0"},
+        ):
+            with self.subTest(versions=versions):
+                self.assertFalse(self.check(self.schema, self.profile, **{**self.claim, "versions": versions}))
+
+    def test_missing_or_empty_capability_claims_fail_closed(self):
+        for versions in ({}, {"languages.rust": "1.90.0"}):
+            with self.subTest(versions=versions):
+                self.assertFalse(self.check(self.schema, self.profile, **{**self.claim, "versions": versions}))
+
+    def test_malformed_claims_and_non_string_versions_fail_closed(self):
+        for versions in (None, [], "not-a-map", {"languages.python": 3.14},
+                         {"languages.python": None}):
+            with self.subTest(versions=versions):
+                self.assertFalse(self.check(self.schema, self.profile, **{**self.claim, "versions": versions}))
+        for key, value in (("repository", None), ("workload", 3), ("platform", [])):
+            with self.subTest(key=key, value=value):
+                self.assertFalse(self.check(self.schema, self.profile, **{**self.claim, key: value}))
+
     def test_profile_rejects_wildcards_and_qualification_claims(self):
         for extra in ({"qualification": "QUALIFIED_NATIVE_CI"},
                       {"capabilities": {"languages.python": ["3.14.x"]}},
