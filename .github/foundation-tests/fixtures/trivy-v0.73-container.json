@@ -1,0 +1,115 @@
+{
+  "empty": {
+    "SchemaVersion": 2,
+    "ArtifactName": "foundation-trivy/empty.tar",
+    "ArtifactType": "container_image",
+    "ArtifactID": "sha256:56a2d5000521ee6bacb7c5d0bb8c85b68f7a7619f960e99774ae7310d054aabd",
+    "Metadata": {
+      "ImageID": "sha256:1f0c2a0be9b4d38f23cf9e46c4e1f90d23511bf39511ea84827d46739b303585",
+      "ImageConfig": {
+        "os": "linux",
+        "architecture": "amd64"
+      }
+    }
+  },
+  "vulnerability": {
+    "SchemaVersion": 2,
+    "ArtifactName": "foundation-trivy/mixed.tar",
+    "ArtifactType": "container_image",
+    "ArtifactID": "sha256:cdedd83da72a2bf57691f5044da819cc9f393873c90468af98710963ed3953db",
+    "Metadata": {
+      "ImageID": "sha256:aaf4501011d057a2fd999e740b50f5ee4ba0f69e5a6e3991e7f126853e6931e8",
+      "ImageConfig": {
+        "os": "linux",
+        "architecture": "amd64"
+      }
+    },
+    "Results": [
+      {
+        "Target": "foundation-trivy/mixed.tar (alpine 3.18.0)",
+        "Class": "os-pkgs",
+        "Type": "alpine",
+        "Vulnerabilities": [
+          {
+            "VulnerabilityID": "CVE-2022-48174",
+            "Severity": "CRITICAL",
+            "PkgName": "busybox",
+            "InstalledVersion": "1.36.0-r9",
+            "FixedVersion": "1.36.1-r1"
+          }
+        ]
+      }
+    ]
+  },
+  "secret": {
+    "SchemaVersion": 2,
+    "ArtifactName": "foundation-trivy/synthetic.tar",
+    "ArtifactType": "container_image",
+    "ArtifactID": "sha256:794446b64365ae60670aa487505ece6dc01bdb782c1f090bf2b1db0ed3eb9722",
+    "Metadata": {
+      "ImageID": "sha256:9083d57c921d51f49db2b334d64d4cd95b2fc13490762ff5246a1159bdc1d3a0",
+      "ImageConfig": {
+        "os": "linux",
+        "architecture": "amd64"
+      }
+    },
+    "Results": [
+      {
+        "Target": "foundation-trivy/synthetic.tar (alpine 3.18.0)",
+        "Class": "os-pkgs",
+        "Type": "alpine"
+      },
+      {
+        "Target": "/app/fixture.sh",
+        "Class": "secret",
+        "Secrets": [
+          {
+            "RuleID": "fixture-marker",
+            "Severity": "LOW",
+            "Match": "***********************************************"
+          }
+        ]
+      }
+    ]
+  },
+  "mixed": {
+    "SchemaVersion": 2,
+    "ArtifactName": "foundation-trivy/synthetic.tar",
+    "ArtifactType": "container_image",
+    "ArtifactID": "sha256:794446b64365ae60670aa487505ece6dc01bdb782c1f090bf2b1db0ed3eb9722",
+    "Metadata": {
+      "ImageID": "sha256:9083d57c921d51f49db2b334d64d4cd95b2fc13490762ff5246a1159bdc1d3a0",
+      "ImageConfig": {
+        "os": "linux",
+        "architecture": "amd64"
+      }
+    },
+    "Results": [
+      {
+        "Target": "foundation-trivy/synthetic.tar (alpine 3.18.0)",
+        "Class": "os-pkgs",
+        "Type": "alpine",
+        "Vulnerabilities": [
+          {
+            "VulnerabilityID": "CVE-2022-48174",
+            "Severity": "CRITICAL",
+            "PkgName": "busybox",
+            "InstalledVersion": "1.36.0-r9",
+            "FixedVersion": "1.36.1-r1"
+          }
+        ]
+      },
+      {
+        "Target": "/app/fixture.sh",
+        "Class": "secret",
+        "Secrets": [
+          {
+            "RuleID": "fixture-marker",
+            "Severity": "LOW",
+            "Match": "***********************************************"
+          }
+        ]
+      }
+    ]
+  }
+}
