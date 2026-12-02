@@ -75,7 +75,32 @@ jobs:
 
           version_refs = sorted(tag for tag in tags if re.fullmatch(r"v?1\.[45]\.[0-9]+(?:[-.a-zA-Z0-9]*)?", tag))
           evidence_refs = sorted(tag for tag in tags if source[:8] in tag or re.search(r"evidence|archive|snapshot|source", tag, re.I))
-          candidates = sorted(tag for tag in tags if not tag.endswith(".sig"))
+          untagged = []
+          package_versions = 0
+          package_api_status = 200
+          try:
+              for page_number in range(1, 11):
+                  api = os.environ["GITHUB_API_URL"]
+                  url = f"{api}/orgs/baobab-platform/packages/container/baobab-dev/versions?per_page=100&page={page_number}"
+                  request = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json"})
+                  request.add_unredirected_header("Authorization", f"Bearer {os.environ['PACKAGE_TOKEN']}")
+                  with urllib.request.urlopen(request, timeout=15) as response:
+                      versions = json.load(response)
+                  package_versions += len(versions)
+                  untagged.extend(
+                      version["name"] for version in versions
+                      if re.fullmatch(r"sha256:[a-f0-9]{64}", version["name"])
+                      and not version.get("metadata", {}).get("container", {}).get("tags")
+                  )
+                  if len(versions) < 100:
+                      break
+              else:
+                  raise ValueError("package versions exceeded ten pages")
+          except urllib.error.HTTPError as error:
+              package_api_status = error.code
+          print(json.dumps({"package_api_status": package_api_status, "package_versions": package_versions,
+                            "untagged_digest_count": len(set(untagged))}))
+          candidates = sorted(ref for ref in untagged if ref not in tags)
           print(json.dumps({"tag_count": len(tags), "selected_tag_count": len(candidates), "evidence_named_tags": evidence_refs}))
           if len(candidates) > 500:
               raise ValueError("candidate inventory exceeded the verification bound")
@@ -132,6 +157,6 @@ jobs:
           with ThreadPoolExecutor(max_workers=8) as pool:
               results = list(pool.map(inspect, candidates))
           for result in results:
-              if result.get("source_match") or result.get("attestation_match") or "http_status" in result or result["tag"] in version_refs:
+              if result.get("source_match") or result.get("attestation_match") or "http_status" in result:
                   print(json.dumps(result, sort_keys=True))
           print(json.dumps({"exact_revision_labels": sum(result.get("source_match", False) for result in results), "attestations_mentioning_exact_commit": sum(result.get("attestation_match", False) for result in results), "http_failures": sum("http_status" in result for result in results)}))
