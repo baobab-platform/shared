@@ -44,5 +44,6 @@
         }
       }
     }
-  }
+  },
+  "$id": "https://contracts.baobab-platform.com/development-environment/v2/engineering-profile.schema.json"
 }
