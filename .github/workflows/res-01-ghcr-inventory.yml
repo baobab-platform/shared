@@ -1,0 +1,103 @@
+name: ADR-SHARED-047 RES-01 GHCR inventory
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/res-01-ghcr-inventory.yml'
+permissions:
+  packages: read
+jobs:
+  inventory:
+    if: github.head_ref == 'qualification/res-01-ghcr-inventory' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - name: Inspect registry manifests and source labels
+        env:
+          PACKAGE_TOKEN: ${{ github.token }}
+        shell: python
+        run: |
+          import base64
+          import hashlib
+          import json
+          import os
+          import re
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+          from concurrent.futures import ThreadPoolExecutor
+
+          registry = "https://ghcr.io"
+          repo = "baobab-platform/baobab-dev"
+          source = "eb9fb92f043c782acff5d87c77301d9a9e8b80dd"
+          credentials = base64.b64encode(f"{os.environ['GITHUB_ACTOR']}:{os.environ['PACKAGE_TOKEN']}".encode()).decode()
+          query = urllib.parse.urlencode({"service": "ghcr.io", "scope": f"repository:{repo}:pull"})
+          with urllib.request.urlopen(urllib.request.Request(f"{registry}/token?{query}", headers={"Authorization": f"Basic {credentials}"}), timeout=15) as response:
+              pull_token = json.load(response)["token"]
+          accept = ", ".join((
+              "application/vnd.oci.image.index.v1+json",
+              "application/vnd.docker.distribution.manifest.list.v2+json",
+              "application/vnd.oci.image.manifest.v1+json",
+              "application/vnd.docker.distribution.manifest.v2+json",
+          ))
+          root = f"{registry}/v2/{repo}"
+
+          def read(url):
+              request = urllib.request.Request(url, headers={"Authorization": f"Bearer {pull_token}", "Accept": accept})
+              with urllib.request.urlopen(request, timeout=20) as response:
+                  raw = response.read(2_000_001)
+                  if len(raw) > 2_000_000:
+                      raise ValueError("unexpected registry metadata size")
+                  digest = f"sha256:{hashlib.sha256(raw).hexdigest()}"
+                  expected = response.headers.get("Docker-Content-Digest")
+                  if expected and expected != digest:
+                      raise ValueError("registry metadata digest mismatch")
+                  return json.loads(raw), digest, response.headers.get("Link", "")
+
+          tags = set()
+          page = f"{root}/tags/list?n=100"
+          for _ in range(10):
+              document, _, link = read(page)
+              tags.update(document.get("tags") or [])
+              match = re.search(r'<([^>]+)>\s*;\s*rel="next"', link)
+              if not match:
+                  break
+              page = urllib.parse.urljoin(root, match[1])
+              if not page.startswith(f"{root}/tags/list?"):
+                  raise ValueError("unexpected registry pagination route")
+          else:
+              raise ValueError("registry inventory exceeded ten pages")
+
+          version_refs = sorted(tag for tag in tags if re.fullmatch(r"v?1\.[45]\.[0-9]+(?:[-.a-zA-Z0-9]*)?", tag))
+          evidence_refs = sorted(tag for tag in tags if source[:8] in tag or re.search(r"evidence|archive|snapshot|source", tag, re.I))
+          candidates = sorted(set(version_refs + evidence_refs))
+          print(json.dumps({"tag_count": len(tags), "selected_tag_count": len(candidates), "evidence_named_tags": evidence_refs}))
+          if len(candidates) > 200:
+              raise ValueError("candidate inventory exceeded the verification bound")
+
+          def inspect(tag):
+              try:
+                  doc, top_digest, _ = read(f"{root}/manifests/{urllib.parse.quote(tag, safe=':')}")
+                  revision = doc.get("annotations", {}).get("org.opencontainers.image.revision")
+                  if "manifests" in doc:
+                      children = [desc for desc in doc["manifests"] if desc.get("platform", {}).get("os") == "linux"]
+                      child = next((desc for desc in children if desc["platform"].get("architecture") == "amd64"), None)
+                      if child:
+                          doc, digest, _ = read(f"{root}/manifests/{child['digest']}")
+                          if digest != child["digest"]:
+                              raise ValueError("platform manifest digest mismatch")
+                  config = doc.get("config", {})
+                  if config.get("mediaType") in ("application/vnd.oci.image.config.v1+json", "application/vnd.docker.container.image.v1+json"):
+                      cfg, digest, _ = read(f"{root}/blobs/{config['digest']}")
+                      if digest != config["digest"]:
+                          raise ValueError("image configuration digest mismatch")
+                      revision = (cfg.get("config", {}).get("Labels") or {}).get("org.opencontainers.image.revision") or revision
+                  return {"tag": tag, "manifest_digest": top_digest, "revision": revision if isinstance(revision, str) and re.fullmatch(r"[a-f0-9]{40}", revision) else None, "artifact_type": doc.get("artifactType"), "source_match": revision == source}
+              except urllib.error.HTTPError as error:
+                  return {"tag": tag, "http_status": error.code}
+
+          with ThreadPoolExecutor(max_workers=8) as pool:
+              results = list(pool.map(inspect, candidates))
+          for result in results:
+              print(json.dumps(result, sort_keys=True))
+          print(json.dumps({"exact_revision_labels": sum(result.get("source_match", False) for result in results), "http_failures": sum("http_status" in result for result in results)}))
