@@ -78,31 +78,43 @@ jobs:
           untagged = []
           package_versions = 0
           package_api_status = 200
+          page_ids = set()
+          cutoff = "2026-11-01"
+          inventory_end = "page_bound"
           try:
-              for page_number in range(1, 11):
+              for page_number in range(1, 41):
                   api = os.environ["GITHUB_API_URL"]
                   url = f"{api}/orgs/baobab-platform/packages/container/baobab-dev/versions?per_page=100&page={page_number}"
                   request = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json"})
                   request.add_unredirected_header("Authorization", f"Bearer {os.environ['PACKAGE_TOKEN']}")
                   with urllib.request.urlopen(request, timeout=15) as response:
                       versions = json.load(response)
+                  ids = tuple(version["id"] for version in versions)
+                  if ids and ids in page_ids:
+                      inventory_end = "repeated_api_page"
+                      break
+                  page_ids.add(ids)
                   package_versions += len(versions)
                   untagged.extend(
                       version["name"] for version in versions
-                      if re.fullmatch(r"sha256:[a-f0-9]{64}", version["name"])
+                      if version["created_at"][:10] >= cutoff
+                      and re.fullmatch(r"sha256:[a-f0-9]{64}", version["name"])
                       and not version.get("metadata", {}).get("container", {}).get("tags")
                   )
                   if len(versions) < 100:
+                      inventory_end = "last_api_page"
                       break
-              else:
-                  raise ValueError("package versions exceeded ten pages")
+                  if all(version["created_at"][:10] < cutoff for version in versions):
+                      inventory_end = "reached_pre_baseline_versions"
+                      break
           except urllib.error.HTTPError as error:
               package_api_status = error.code
+              inventory_end = "package_api_error"
           print(json.dumps({"package_api_status": package_api_status, "package_versions": package_versions,
-                            "untagged_digest_count": len(set(untagged))}))
-          candidates = sorted(ref for ref in untagged if ref not in tags)
+                            "untagged_digest_count": len(set(untagged)), "inventory_end": inventory_end}))
+          candidates = sorted(set(untagged) - tags)
           print(json.dumps({"tag_count": len(tags), "selected_tag_count": len(candidates), "evidence_named_tags": evidence_refs}))
-          if len(candidates) > 500:
+          if len(candidates) > 4000:
               raise ValueError("candidate inventory exceeded the verification bound")
 
           def mentions_source(manifest):
@@ -157,6 +169,7 @@ jobs:
           with ThreadPoolExecutor(max_workers=8) as pool:
               results = list(pool.map(inspect, candidates))
           for result in results:
-              if result.get("source_match") or result.get("attestation_match") or "http_status" in result:
+              if result.get("source_match") or result.get("attestation_match"):
                   print(json.dumps(result, sort_keys=True))
+          print(json.dumps({"registry_error_sample": [r for r in results if "http_status" in r][:12]}))
           print(json.dumps({"exact_revision_labels": sum(result.get("source_match", False) for result in results), "attestations_mentioning_exact_commit": sum(result.get("attestation_match", False) for result in results), "http_failures": sum("http_status" in result for result in results)}))
