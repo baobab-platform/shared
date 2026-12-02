@@ -1,0 +1,41 @@
+name: Shared native Python candidate
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/native-python-governance.yml"
+      - "scripts/tests/test_ea_v23_governance.py"
+      - "docs/architecture/**"
+      - "docs/adr/**"
+permissions:
+  contents: read
+jobs:
+  observe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify native distribution and run EA publication fixtures
+        shell: bash
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          test "$(uname -sm)" = "Linux x86_64"
+          source /etc/os-release
+          test "$ID/$VERSION_ID" = "ubuntu/24.04"
+          dist="$(mktemp -d "$RUNNER_TEMP/native-python.XXXXXXXX")"
+          trap 'rm -rf "$dist"' EXIT
+          asset=python-3.14.10-linux-24.04-x64.tar.gz
+          url="https://github.com/actions/python-versions/releases/download/3.14.10-40336797752/$asset"
+          digest=d67d217db8480fd474bac19db80f6b956362432cca30ed6ac6fbe5a2bba6b4cd
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' "$url" -o "$dist/$asset"
+          printf '%s  %s\n' "$digest" "$dist/$asset" | sha256sum --check
+          tar --extract --gzip --file "$dist/$asset" --directory "$dist" --no-same-owner
+          export LD_LIBRARY_PATH="$dist/lib"
+          "$dist/bin/python3.14" -I -c 'import platform, sys; print(sys.executable, platform.python_version()); assert sys.version_info[:3] == (3, 14, 10)'
+          "$dist/bin/python3.14" -I scripts/tests/test_ea_v23_governance.py
+          printf 'Observed native fixture execution on %s (%s), Python %s, artifact %s, runner image %s. Provider approval pending.\n' "$EXPECTED_HEAD" "$RUNNER_ARCH" "3.14.10" "$digest" "$ImageVersion" >> "$GITHUB_STEP_SUMMARY"
