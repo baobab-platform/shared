@@ -127,7 +127,8 @@ python3 -B scripts/check_dev10_matrix.py --snapshot-preflight "$SNAPSHOT" \
 The preflight policy JSON contains `schema`
 (`dev10-source-recovery-preflight.v1`), `repository`
 (`baobab-platform/baobab-dev`), `source_sha`, `capabilities_sha256` and
-`versions_lock_sha256`. An archive, its adjacent manifest, or a proposed change
+`versions_lock_sha256`. Supply full lowercase hexadecimal object and file
+digests. Missing, unexpected or duplicate policy fields stop preflight. An archive, its adjacent manifest, or a proposed change
 to Shared cannot supply its own expected policy digest. The preflight verifies
 the exact policy bytes, checks agreement with the read model and runs the
 existing byte and capability checks without contacting baobab-dev. It reports
@@ -140,6 +141,22 @@ does not validate those claims. The existing mandatory source-matrix job uses
 the pinned checkout until the equivalent protected route has been reviewed and
 verified. Track deferred qualification in [Shared #475](https://github.com/baobab-platform/shared/issues/475).
 
+
+The v1.5.1 OCI index
+`sha256:faf9022ef06288767651a0ec1071d5199bc2b645f2cf7ada50477774dd297eed`
+is evidence for source `13493b24d6af1a9e7bddf7df9be555d1c06a635d`.
+Both architecture filesystems contain the same packaged versions lock
+(`11a6dd97a5a9f9e82737537845c66bf828f5e14c6e8669338f66b6a113ea31cb`).
+The historical lock differs and no `capabilities.yaml` was present.
+[Filesystem inspection](https://github.com/baobab-platform/shared/actions/runs/46868324622).
+
+All five attached attestations verified against the index, provider repository
+and v1.5.1 source digest. The observed signer was the provider's
+`.github/workflows/publish.yml@refs/tags/v1.5.1-rc.2`.
+A prospective transition still requires authoritative capability bytes,
+independently protected approval and equivalent source checks. Execution
+qualification also requires current security evidence.
+[Attestation verification](https://github.com/baobab-platform/shared/actions/runs/46868800752).
 
 The initial published-image observation is
 [owner run 40181062042](https://github.com/baobab-platform/baobab-dev/actions/runs/40181062042),

@@ -135,6 +135,40 @@ class RecoveryPreflightTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "independently supplied digest"):
             self.preflight()
 
+    def test_duplicate_authority_field_is_rejected_even_when_bytes_are_anchored(self):
+        data = json.dumps(self.policy)
+        encoded = data[:-1] + ', "source_sha": "' + self.policy["source_sha"] + '"}'
+        self.policy_path.write_text(encoded)
+        self.policy_digest = hashlib.sha256(self.policy_path.read_bytes()).hexdigest()
+        with self.assertRaisesRegex(ValueError, "duplicate JSON field"):
+            self.preflight()
+
+    def test_protected_policy_rejects_missing_or_unexpected_fields(self):
+        original = self.policy.copy()
+        for change in ("missing", "unexpected"):
+            with self.subTest(change=change):
+                self.policy = original.copy()
+                if change == "missing":
+                    del self.policy["capabilities_sha256"]
+                else:
+                    self.policy["qualification"] = "PASS"
+                self.policy_digest = self.write_policy()
+                with self.assertRaisesRegex(ValueError, "invalid recovery policy fields"):
+                    self.preflight()
+
+    def test_protected_policy_rejects_malformed_candidate_hash(self):
+        self.policy["versions_lock_sha256"] = "sha256:" + self.policy["versions_lock_sha256"]
+        self.policy_digest = self.write_policy()
+        with self.assertRaisesRegex(ValueError, "invalid recovery policy value: versions_lock_sha256"):
+            self.preflight()
+
+    def test_v151_source_and_lock_do_not_replace_historical_policy(self):
+        self.policy["source_sha"] = "13493b24d6af1a9e7bddf7df9be555d1c06a635d"
+        self.policy["versions_lock_sha256"] = "11a6dd97a5a9f9e82737537845c66bf828f5e14c6e8669338f66b6a113ea31cb"
+        self.policy_digest = self.write_policy()
+        with self.assertRaisesRegex(ValueError, "disagree: source_sha"):
+            self.preflight()
+
     def test_wrong_provider_commit_is_refused_even_with_an_anchored_policy(self):
         self.policy["source_sha"] = "b" * 40
         self.policy_digest = self.write_policy()

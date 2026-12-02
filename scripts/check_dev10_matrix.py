@@ -6,6 +6,9 @@ from pathlib import Path
 import re
 import subprocess
 import yaml
+
+from development_environment import unique
+
 ROOT = Path(__file__).resolve().parents[1]
 REPOS = {'baobab-dev', 'shared', 'baobab-cp', 'baobab-pulse', 'baobab-erp', 'baobab-subscriptions', 'baobab-payments', 'baobab-trade', 'thamani', 'zuribeans', 'baobab-tms', 'infrastructure', 'nabhold'}
 
@@ -85,12 +88,26 @@ def preflight(snapshot, policy_path, expected_policy_digest):
         hashlib.sha256(policy_bytes).hexdigest() == expected_policy_digest,
         'recovery policy digest does not match the independently supplied digest',
     )
-    policy = json.loads(policy_bytes)
-    source = check_read_model()
+    policy = json.loads(policy_bytes, object_pairs_hook=unique)
+    evidence_fields = {
+        'source_sha': 40,
+        'capabilities_sha256': 64,
+        'versions_lock_sha256': 64,
+    }
+    require(
+        isinstance(policy, dict) and set(policy) == {'schema', 'repository', *evidence_fields},
+        'invalid recovery policy fields',
+    )
     require(policy['schema'] == 'dev10-source-recovery-preflight.v1', 'unsupported recovery policy')
     require(policy['repository'] == 'baobab-platform/baobab-dev', 'unexpected provider repository')
-    for field in ('source_sha', 'capabilities_sha256', 'versions_lock_sha256'):
-        require(policy[field] == source[field], f'protected recovery policy and matrix disagree: {field}')
+    source = check_read_model()
+    for field, length in evidence_fields.items():
+        value = policy[field]
+        require(
+            isinstance(value, str) and len(value) == length and re.fullmatch(r'[a-f0-9]+', value),
+            f'invalid recovery policy value: {field}',
+        )
+        require(value == source[field], f'protected recovery policy and matrix disagree: {field}')
 
     files = read_provider_files(snapshot, policy)
     check_provider_profiles(files['config/capabilities.yaml'])
