@@ -4,7 +4,6 @@ import hashlib
 import json
 from pathlib import Path
 import re
-from contextlib import ExitStack
 import os
 import stat
 import subprocess
@@ -27,26 +26,31 @@ def read_provider_files(root, expected):
     files = {}
     directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
     # Keep directory descriptors open so a rename cannot redirect a later read.
-    with ExitStack() as stack:
-        root_fd = os.open(root, directory_flags)
-        stack.callback(os.close, root_fd)
+    root_fd = os.open(root, directory_flags)
+    try:
         config_fd = os.open("config", directory_flags, dir_fd=root_fd)
-        stack.callback(os.close, config_fd)
-        for name, key in (
-            ("capabilities.yaml", "capabilities_sha256"),
-            ("versions.lock", "versions_lock_sha256"),
-        ):
-            path = f"config/{name}"
-            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=config_fd)
-            stack.callback(os.close, fd)
-            info = os.fstat(fd)
-            require(stat.S_ISREG(info.st_mode), f"expected regular evidence file: {path}")
-            require(info.st_size <= MAX_EVIDENCE_BYTES, f"oversize evidence file: {path}")
-            with os.fdopen(fd, "rb", closefd=False) as stream:
-                data = stream.read(MAX_EVIDENCE_BYTES + 1)
-            require(len(data) <= MAX_EVIDENCE_BYTES, f"oversize evidence file: {path}")
-            require(hashlib.sha256(data).hexdigest() == expected[key], f"provider evidence digest mismatch: {path}")
-            files[path] = data
+        try:
+            for name, key in (
+                ("capabilities.yaml", "capabilities_sha256"),
+                ("versions.lock", "versions_lock_sha256"),
+            ):
+                path = f"config/{name}"
+                fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=config_fd)
+                try:
+                    info = os.fstat(fd)
+                    require(stat.S_ISREG(info.st_mode), f"expected regular evidence file: {path}")
+                    require(info.st_size <= MAX_EVIDENCE_BYTES, f"oversize evidence file: {path}")
+                    with os.fdopen(fd, "rb", closefd=False) as stream:
+                        data = stream.read(MAX_EVIDENCE_BYTES + 1)
+                    require(len(data) <= MAX_EVIDENCE_BYTES, f"oversize evidence file: {path}")
+                    require(hashlib.sha256(data).hexdigest() == expected[key], f"provider evidence digest mismatch: {path}")
+                    files[path] = data
+                finally:
+                    os.close(fd)
+        finally:
+            os.close(config_fd)
+    finally:
+        os.close(root_fd)
     return files
 
 
