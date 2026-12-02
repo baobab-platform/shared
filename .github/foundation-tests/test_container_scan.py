@@ -59,13 +59,11 @@ class ContainerScanTest(unittest.TestCase):
             trivy.write_text(
                 """#!/usr/bin/env bash
 set -eu
-kind= output= config=unset ignorefile=unset secret_config=unset
+kind= output= ignorefile=unset
 [[ "${PWD%/*}" == "$RUNNER_TEMP" && "${PWD##*/}" == foundation-scan-private.* ]]
 while (( $# )); do
   case $1 in
-    --config) config=$2; shift ;;
     --ignorefile) ignorefile=$2; shift ;;
-    --secret-config) secret_config=$2; shift ;;
     --scanners) kind=$2; shift ;;
     --output) output=$2; shift ;;
     --exit-code) test "$2" = 0; shift ;;

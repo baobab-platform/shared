@@ -175,7 +175,7 @@ jobs:
             shift
             # Findings are reported in JSON, while a nonzero process exit
             # means the scanner could not complete. Keep raw logs private.
-            trivy image --config "" --ignorefile "" --secret-config "" \
+            trivy image --ignorefile /dev/null \
               --scanners "$kind" --image-src docker --exit-code 0 --skip-version-check \
               --format json --output "$raw" "$@" "$IMAGE" >"$private_dir/$kind.log" 2>&1 || {
               status=$?
