@@ -22,3 +22,4 @@ python3 -B -m unittest discover -s scripts/tests -p test_dev10_r1.py
 python3 .github/foundation-tests/test_org_conformance.py
 ruby .github/foundation-tests/test_policy.rb
 
+python3 -B -m unittest discover -s scripts/tests -p test_dev10_gate_routing.py
