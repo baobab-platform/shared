@@ -64,6 +64,8 @@ An ADR marked *amended* or *refined* stays authoritative except where the docume
 
 | [ADR-SHARED-045 — Provider-Neutral Baobab People Contract and Tenant Provider Choice](ADR-SHARED-045%20%E2%80%94%20Provider-Neutral%20Baobab%20People%20Contract%20and%20Tenant%20Provider%20Choice.md) | **Accepted 2026-11-08 — canonical People BYOP semantics; no provider activation** |
 
+| [ADR-SHARED-047 — Development Environment Provider Independence, Supply-Chain Trust and Engineering Continuity](ADR-SHARED-047-Development-Environment-Provider-Independence-Supply-Chain-Trust-and-Engineering-Continuity.md) | **Accepted 2026-12-02 — normative provider independence, protected supply-chain trust and engineering continuity; implementation and operational qualification separately gated** |
+
 | [EA v2.3 — Cross-Border Business Execution expansion (EA-XB), 29 October 2026](../architecture/ea-v2.3-cross-border-business-execution-2026-10-29.md) | **ACCEPTED programme objective** by Platform Owner direction; reviewed CI-green merge publishes design; XBE-01..18 operational cases **NOT_RUN**, independent provider/legal/production acceptance not conferred |
 
 | [EA-XB v1.1 — Cross-Border Enterprise Corrective Architecture](../architecture/ea-xb-v1.1-enterprise-corrective-architecture-2026-10-29.md) | **ACCEPTED DESIGN**, effective upon reviewed CI-green merge under Platform Owner audit direction. D1–D7 and all historical mappings accepted for future scoped claims; 30 cases NOT_RUN, case-level applicability enforced, historical #411 XBE/L4 evidence preserved. No domain ADR or operational approval conferred. |
