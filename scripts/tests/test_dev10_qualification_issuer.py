@@ -273,7 +273,8 @@ class TerminalEvidenceTests(unittest.TestCase):
             "id": 1, "created_at": created, "status": "completed",
             "conclusion": conclusion, "run_attempt": attempt,
             "path": ".github/workflows/ci.yml", "event": "pull_request",
-            "head_sha": run_head, "repository": {"id": issuer.REPO_ID},
+            "head_branch": "feature", "head_sha": run_head,
+            "repository": {"id": issuer.REPO_ID},
             "head_repository": {"id": issuer.REPO_ID},
             "pull_requests": [association]
         }
