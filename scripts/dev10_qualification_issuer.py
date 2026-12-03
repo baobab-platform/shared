@@ -141,7 +141,10 @@ def authenticate(private_key):
             installation["account"]["login"] == "baobab-platform" and
             installation["repository_selection"] == "selected" and
             installation.get("suspended_at") is None, "invalid installation")
-    allowed = {"actions": "read", "checks": "write",
+    # The installation's provisioned grant includes statuses:write for
+    # compatibility with its approved manifest. The short-lived token below
+    # deliberately omits it; this issuer only publishes Check Runs.
+    allowed = {"actions": "read", "checks": "write", "statuses": "write",
                "contents": "read", "metadata": "read", "pull_requests": "read"}
     require(installation["permissions"] == allowed, "unexpected installation permissions")
     issued = api(jwt, "/app/installations/" + str(INSTALLATION_ID) + "/access_tokens", "POST",
