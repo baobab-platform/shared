@@ -392,11 +392,13 @@ def fetch_job_logs(token, job_id):
     return data.decode("utf-8", errors="replace")
 
 
-def provider_checkout_log_matches(root, job, log):
-    try:
-        action_sha, provider_ref = provider_checkout_contract(root)
-    except (OSError, ValueError):
-        return False
+def provider_checkout_log_matches(root, job, log, contract=None):
+    if contract is None:
+        try:
+            contract = provider_checkout_contract(root)
+        except (OSError, ValueError):
+            return False
+    action_sha, provider_ref = contract
     steps = job.get("steps", [])
     checkouts = [step for step in steps
                  if step.get("name", "").startswith("Run actions/checkout@")]
@@ -429,13 +431,62 @@ def provider_checkout_log_matches(root, job, log):
     )
 
 
-def source_acquisition_blocked(token, root, job):
-    """True only for the exact verified GitHub-staff-disabled provider checkout."""
+def source_acquisition_evidence(token, root, job):
+    """Return auditable provider acquisition classification and log digest."""
+    result = {
+        "job_id": job["id"], "check_run_id": job["check_run_id"],
+        "job_conclusion": job["conclusion"], "provider_repository": "baobab-platform/baobab-dev",
+        "checkout_path": ".dev10-provider", "classification": "NOT_A_PROVIDER_CHECKOUT_FAILURE",
+        "verified_outage": False
+    }
+    if job.get("conclusion") != "failure":
+        return result
+    try:
+        contract = provider_checkout_contract(root)
+    except Exception as error:
+        result.update({"classification": "UNVERIFIED_CHECKOUT_CONTRACT",
+                       "verified_outage": None, "failure_class": type(error).__name__})
+        return result
+    result["checkout_action_sha"], result["provider_ref"] = contract
+    steps = job.get("steps", [])
+    validators = [step for step in steps
+                  if "scripts/check_dev10_matrix.py" in step.get("name", "")]
+    if len(validators) != 1:
+        result.update({"classification": "UNVERIFIED_VALIDATOR_STEP",
+                       "verified_outage": None})
+        return result
+    if validators[0].get("conclusion") in ("success", "failure"):
+        result.update({"classification": "PROVIDER_VALIDATOR_EXECUTED",
+                       "validator_conclusion": validators[0]["conclusion"],
+                       "verified_outage": False})
+        return result
+    if validators[0].get("conclusion") != "skipped":
+        result.update({"classification": "UNVERIFIED_VALIDATOR_STATE",
+                       "verified_outage": None,
+                       "validator_conclusion": validators[0].get("conclusion")})
+        return result
     try:
         log = fetch_job_logs(token, job["id"])
-    except Exception:
-        return None
-    return provider_checkout_log_matches(root, job, log)
+    except Exception as error:
+        result.update({"classification": "UNVERIFIED_JOB_LOGS",
+                       "verified_outage": None, "failure_class": type(error).__name__})
+        return result
+    result["job_log_sha256"] = hashlib.sha256(log.encode()).hexdigest()
+    if provider_checkout_log_matches(root, job, log, contract):
+        result.update({
+            "classification": "GITHUB_STAFF_DISABLED_PROVIDER_REPOSITORY_HTTP_403",
+            "verified_outage": True, "http_status": 403,
+            "remote_message": "Access to this repository has been disabled by GitHub staff"
+        })
+    else:
+        result.update({"classification": "UNVERIFIED_PROVIDER_CHECKOUT_FAILURE",
+                       "verified_outage": None})
+    return result
+
+
+def source_acquisition_blocked(token, root, job):
+    """Compatibility predicate: True only for the exact independently verified outage."""
+    return source_acquisition_evidence(token, root, job)["verified_outage"]
 
 
 def decide(route, engineering, source, experience, acquisition_blocked):
