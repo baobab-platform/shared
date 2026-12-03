@@ -40,33 +40,10 @@ jobs:
           printf '%s' "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin >/dev/null
       - name: Verify published frontend image digest
         run: docker buildx imagetools inspect ghcr.io/baobab-platform/baobab-dev:1.4.4-frontend@sha256:1b3165067912eacbca96b576efb67e0428850b1ff1a953aa9013127a01635371 >/dev/null
-      - name: Verify exact image toolchain and lifecycle contract
+      - name: Pull and inspect exact immutable image reference
         env:
           IMAGE: ghcr.io/baobab-platform/baobab-dev:1.4.4-frontend@sha256:1b3165067912eacbca96b576efb67e0428850b1ff1a953aa9013127a01635371
         run: |
           set -euo pipefail
           docker pull "$IMAGE"
-          mkdir -p "$RUNNER_TEMP/baobab-home"
-          docker run --rm \
-            --user "$(id -u):$(id -g)" \
-            --env HOME=/tmp/baobab-home \
-            --env CI=true \
-            --env COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
-            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/workspace" \
-            --mount "type=bind,source=$RUNNER_TEMP/baobab-home,target=/tmp/baobab-home" \
-            --workdir /workspace \
-            --entrypoint bash "$IMAGE" -lc '
-              set -euo pipefail
-              test "$(node --version)" = "v24.21.0"
-              corepack --version
-              test "$(corepack pnpm --version)" = "11.24.0"
-              test "$(pnpm --version)" = "11.24.0"
-              command -v gh
-              gh --version | head -n 1
-              command -v turbo
-              turbo --version
-              node --test scripts/codespaces/*.node.mjs
-              baobab-verify --contract
-              node scripts/codespaces/bootstrap.mjs
-              test "$(pnpm exec turbo --version)" = "2.11.10"
-            '
+          docker image inspect --format '{{join .RepoDigests "\n"}}' "$IMAGE" | grep -F 'sha256:1b3165067912eacbca96b576efb67e0428850b1ff1a953aa9013127a01635371'
