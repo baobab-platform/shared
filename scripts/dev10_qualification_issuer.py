@@ -22,6 +22,7 @@ APP_ID = 6035611
 INSTALLATION_ID = 188482955
 ACTIONS_ID = 15368
 CONTEXT = "DEV-10 / Qualification Result"
+APPROVAL_ENVIRONMENT = "dev10-qualification"
 API = "https://api.github.com"
 PREFIX = "/repos/" + REPO
 FILES = (
@@ -79,6 +80,8 @@ def read_authority(root, raw, now):
     for key in ("approval_reference", "approver", "custodian", "revocation_source"):
         require(isinstance(record.get(key), str) and record[key].strip(),
                 "missing authority field: " + key)
+    require(isinstance(record.get("approver_id"), int) and record["approver_id"] > 0,
+            "missing immutable release approver identity")
     require(timestamp(record["effective_at"]) <= now < timestamp(record["expires_at"]),
             "authority not effective or expired")
     commit = sha(record["evaluator_commit"])
@@ -134,7 +137,7 @@ def authenticate(private_key):
             installation["account"]["login"] == "baobab-platform" and
             installation["repository_selection"] == "selected" and
             installation.get("suspended_at") is None, "invalid installation")
-    allowed = {"actions": "read", "checks": "write", "statuses": "write",
+    allowed = {"actions": "read", "checks": "write",
                "contents": "read", "metadata": "read", "pull_requests": "read"}
     require(installation["permissions"] == allowed, "unexpected installation permissions")
     issued = api(jwt, "/app/installations/" + str(INSTALLATION_ID) + "/access_tokens", "POST",
@@ -147,6 +150,54 @@ def authenticate(private_key):
     require(selected["total_count"] == 1 and selected["repositories"][0]["id"] == REPO_ID,
             "unexpected token repository scope")
     return token
+
+
+def validate_release_approval(environment, approvals, record):
+    """Bind authority to a configured, independent reviewer approval of this run."""
+    require(environment.get("name") == APPROVAL_ENVIRONMENT,
+            "unexpected approval environment")
+    require(environment.get("prevent_self_review") is True,
+            "release environment must prevent self-review")
+    required = [rule for rule in environment.get("protection_rules", [])
+                if rule.get("type") == "required_reviewers"]
+    require(len(required) == 1, "exactly one required-reviewer rule is required")
+    reviewers = required[0].get("reviewers", [])
+    configured = [item.get("reviewer", {}) for item in reviewers
+                  if item.get("type") == "User"]
+    require(any(item.get("id") == record["approver_id"] and
+                item.get("login") == record["approver"]
+                for item in configured),
+            "approved authority owner is not a configured environment reviewer")
+    matches = []
+    for approval in approvals:
+        user = approval.get("user", {})
+        environments = approval.get("environments", [])
+        if (approval.get("state") == "approved" and
+                user.get("id") == record["approver_id"] and
+                user.get("login") == record["approver"] and
+                any(item.get("name") == APPROVAL_ENVIRONMENT for item in environments)):
+            matches.append(approval)
+    require(len(matches) == 1,
+            "the configured independent release approver has not approved this run")
+    return {"approver": record["approver"], "approver_id": record["approver_id"],
+            "approval_id": matches[0].get("id"),
+            "environment": APPROVAL_ENVIRONMENT}
+
+
+def verify_release_approval(token, record):
+    run_id = int(os.environ["GITHUB_RUN_ID"])
+    run = api(token, PREFIX + "/actions/runs/" + str(run_id))
+    require(run["id"] == run_id and run["event"] == "workflow_dispatch" and
+            run["head_sha"] == os.environ["GITHUB_SHA"] and
+            run["head_branch"] == "main" and run["status"] == "in_progress" and
+            run["run_attempt"] == int(os.environ["GITHUB_RUN_ATTEMPT"]) and
+            run["repository"]["id"] == REPO_ID and
+            run["path"] == ".github/workflows/dev10-qualification-issuer.yml",
+            "issuer workflow run identity mismatch")
+    environment = api(token, PREFIX + "/environments/" +
+                      urllib.parse.quote(APPROVAL_ENVIRONMENT, safe=""))
+    approvals = api(token, PREFIX + "/actions/runs/" + str(run_id) + "/approvals")
+    return validate_release_approval(environment, approvals, record)
 
 
 def bound_pr(token, number, base, head):
@@ -309,13 +360,16 @@ def main():
     record = read_authority(root, authority_raw, dt.datetime.now(dt.timezone.utc))
     token = authenticate(os.environ.pop("DEV10_QUALIFICATION_APP_PRIVATE_KEY"))
     try:
+        approval = verify_release_approval(token, record)
         bound_pr(token, args.pr, base, head)
         conclusion, reason, route, evidence = evaluate(token, root, args.pr, base, head)
         receipt = {"repository_id": REPO_ID, "pr": args.pr, "base_sha": base, "head_sha": head,
                    "issuer_app_id": APP_ID, "installation_id": INSTALLATION_ID,
                    "authority_sha256": hashlib.sha256(authority_raw.encode()).hexdigest(),
                    "approval_reference": record["approval_reference"],
+                   "release_approval": approval,
                    "evaluator_commit": record["evaluator_commit"], "policy": routing.POLICY,
+                   "policy_sha256": record["sha256"]["scripts/dev10_gate_routing.py"],
                    "decision": ("PASS" if conclusion == "success" else
                                 "FAIL" if conclusion == "failure" else "BLOCKED"),
                    "check_conclusion": conclusion, "reason": reason,
