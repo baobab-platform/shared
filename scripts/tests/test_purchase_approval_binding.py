@@ -484,6 +484,67 @@ BINDING = {
 
 
 class PurchaseApprovalBindingTests(unittest.TestCase):
+    def test_digest_preimages_are_closed_and_validate_every_golden_vector(self):
+        for name, vector in (("PurchaseFactsV1", TRANSACTION_VECTOR), ("AuthorityFactsV1", AUTHORITY_VECTOR), ("AuthenticationFactsV1", AUTHENTICATION_VECTOR)):
+            with self.subTest(preimage=name):
+                validate_preimage(name, vector["input"])
+                self.assertEqual(vector["expected_digest"], {
+                    "PurchaseFactsV1": transaction_digest,
+                    "AuthorityFactsV1": authority_digest,
+                    "AuthenticationFactsV1": authentication_binding,
+                }[name](vector["input"]))
+                missing = copy.deepcopy(vector["input"])
+                del missing[next(iter(missing))]
+                with self.assertRaisesRegex(ValueError, "invalid " + name):
+                    {"PurchaseFactsV1": transaction_digest, "AuthorityFactsV1": authority_digest, "AuthenticationFactsV1": authentication_binding}[name](missing)
+                extra = copy.deepcopy(vector["input"])
+                extra["unregistered_field"] = "not-permitted"
+                with self.assertRaisesRegex(ValueError, "invalid " + name):
+                    {"PurchaseFactsV1": transaction_digest, "AuthorityFactsV1": authority_digest, "AuthenticationFactsV1": authentication_binding}[name](extra)
+        malformed = copy.deepcopy(TRANSACTION)
+        malformed["lines"][0]["unit_price_minor"] = "100000"
+        with self.assertRaisesRegex(ValueError, "invalid PurchaseFactsV1"):
+            transaction_digest(malformed)
+        malformed = copy.deepcopy(AUTHORITY)
+        malformed["currency"]["scale"] = "2"
+        with self.assertRaisesRegex(ValueError, "invalid AuthorityFactsV1"):
+            authority_digest(malformed)
+        malformed = copy.deepcopy(AUTHENTICATION)
+        malformed["amount_minor"] = "466000"
+        with self.assertRaisesRegex(ValueError, "invalid AuthenticationFactsV1"):
+            authentication_binding(malformed)
+
+    def test_authority_currency_and_scale_must_match_transaction_and_binding(self):
+        for field, value in (("code", "UGX"), ("scale", 0)):
+            with self.subTest(field=field):
+                changed_authority = copy.deepcopy(AUTHORITY)
+                changed_authority["currency"][field] = value
+                changed_authentication = copy.deepcopy(AUTHENTICATION)
+                changed_authentication["authority_digest"] = authority_digest(changed_authority)
+                changed_binding = copy.deepcopy(BINDING)
+                changed_binding["authority_digest"] = changed_authentication["authority_digest"]
+                changed_binding["authentication_binding"] = authentication_binding(changed_authentication)
+                self.assertFalse(coherent(
+                    changed_binding, VALUATION, TRANSACTION, checked_at=CHECKED_AT,
+                    authority_input=changed_authority, authentication_input=changed_authentication,
+                ))
+
+    def test_valuation_components_reconcile_exactly_to_purchase_sources(self):
+        self.assertTrue(valuation_reconciles(VALUATION, TRANSACTION))
+        changed = copy.deepcopy(VALUATION)
+        changed["components"][0]["amount_minor"] += 100
+        changed["components"][1]["amount_minor"] -= 100
+        changed["valuation_digest"] = valuation_digest(changed)
+        self.assertEqual(VALUATION["buyer_commitment_amount_minor"], changed["buyer_commitment_amount_minor"])
+        self.assertFalse(valuation_reconciles(changed, TRANSACTION))
+        self.assertFalse(coherent(BINDING, changed, TRANSACTION, checked_at=CHECKED_AT))
+
+        changed_reference = copy.deepcopy(VALUATION)
+        changed_reference["components"][0]["source_reference"] = "unmapped_merchandise_source"
+        changed_reference["valuation_digest"] = valuation_digest(changed_reference)
+        self.assertFalse(valuation_reconciles(changed_reference, TRANSACTION))
+        self.assertFalse(coherent(BINDING, changed_reference, TRANSACTION, checked_at=CHECKED_AT))
+
     def test_closed_versioned_shape_and_supported_purchase_sources(self):
         Draft202012Validator.check_schema(SCHEMA)
         self.assertTrue(VALIDATOR.is_valid(BINDING))
