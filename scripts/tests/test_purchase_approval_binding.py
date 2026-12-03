@@ -502,13 +502,25 @@ class PurchaseApprovalBindingTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "invalid " + name):
                     {"PurchaseFactsV1": transaction_digest, "AuthorityFactsV1": authority_digest, "AuthenticationFactsV1": authentication_binding}[name](extra)
         malformed = copy.deepcopy(TRANSACTION)
+        malformed["lines"][0]["unregistered_line_fact"] = "not-permitted"
+        with self.assertRaisesRegex(ValueError, "invalid PurchaseFactsV1"):
+            transaction_digest(malformed)
+        malformed = copy.deepcopy(TRANSACTION)
         malformed["lines"][0]["unit_price_minor"] = "100000"
         with self.assertRaisesRegex(ValueError, "invalid PurchaseFactsV1"):
             transaction_digest(malformed)
         malformed = copy.deepcopy(AUTHORITY)
+        malformed["currency"]["unexpected"] = 2
+        with self.assertRaisesRegex(ValueError, "invalid AuthorityFactsV1"):
+            authority_digest(malformed)
+        malformed = copy.deepcopy(AUTHORITY)
         malformed["currency"]["scale"] = "2"
         with self.assertRaisesRegex(ValueError, "invalid AuthorityFactsV1"):
             authority_digest(malformed)
+        malformed = copy.deepcopy(AUTHENTICATION)
+        malformed["challenge"]["unexpected"] = "not-permitted"
+        with self.assertRaisesRegex(ValueError, "invalid AuthenticationFactsV1"):
+            authentication_binding(malformed)
         malformed = copy.deepcopy(AUTHENTICATION)
         malformed["amount_minor"] = "466000"
         with self.assertRaisesRegex(ValueError, "invalid AuthenticationFactsV1"):
