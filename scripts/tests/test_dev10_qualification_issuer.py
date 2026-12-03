@@ -148,6 +148,22 @@ class TokenLifecycleTests(unittest.TestCase):
         self.assertNotIn(("/installation/token", "DELETE"), calls)
 
 
+class CandidateAggregateTests(unittest.TestCase):
+    def test_candidate_result_must_match_all_component_jobs(self):
+        self.assertTrue(issuer.candidate_aggregate_consistent(
+            "success", "success", "success", "success"))
+        self.assertTrue(issuer.candidate_aggregate_consistent(
+            "failure", "success", "success", "failure"))
+        self.assertTrue(issuer.candidate_aggregate_consistent(
+            "skipped", "success", "success", "failure"))
+        self.assertFalse(issuer.candidate_aggregate_consistent(
+            "failure", "success", "success", "success"))
+        self.assertFalse(issuer.candidate_aggregate_consistent(
+            "success", "success", "success", "failure"))
+        self.assertFalse(issuer.candidate_aggregate_consistent(
+            "success", "success", "success", "skipped"))
+
+
 class TerminalEvidenceTests(unittest.TestCase):
     def test_jobs_for_rejects_nonterminal_workflow_conclusion(self):
         from unittest.mock import patch
