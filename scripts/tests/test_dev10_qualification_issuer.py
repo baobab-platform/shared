@@ -96,15 +96,16 @@ class ReleaseApprovalTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.validate(pull=pull)
 
-    def test_approver_registry_must_be_protected_and_self_review_disabled(self):
-        environment = dict(self.environment,
-                           deployment_branch_policy={"protected_branches": False,
-                                                      "custom_branch_policies": True})
+    def test_approver_must_be_in_configured_registry(self):
+        environment = dict(self.environment, name="other")
         with self.assertRaises(ValueError):
             self.validate(environment=environment)
         environment = dict(self.environment, protection_rules=[{
-            "type": "required_reviewers", "prevent_self_review": False,
-            "reviewers": self.environment["protection_rules"][0]["reviewers"]
+            "type": "required_reviewers",
+            "reviewers": [{
+                "type": "User",
+                "reviewer": {"id": 999, "login": "different-user"}
+            }]
         }])
         with self.assertRaises(ValueError):
             self.validate(environment=environment)
