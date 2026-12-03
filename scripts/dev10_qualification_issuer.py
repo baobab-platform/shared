@@ -421,7 +421,9 @@ def publish_blocked(token, pr_number, base, head, authority_raw, error):
         "failure_class": type(error).__name__
     }
     external_id = ("res02-blocked:" + str(pr_number) + ":" + base + ":" +
-                   head + ":" + authority_digest)
+                   head + ":" + authority_digest + ":" +
+                   os.environ.get("GITHUB_RUN_ID", "local") + ":" +
+                   os.environ.get("GITHUB_RUN_ATTEMPT", "1"))
     summary = "BLOCKED authority receipt:\\n" + json.dumps(receipt, sort_keys=True, indent=2)
     query = urllib.parse.urlencode({
         "check_name": CONTEXT, "app_id": APP_ID, "per_page": 100
