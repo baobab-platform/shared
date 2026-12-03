@@ -213,8 +213,8 @@ def validate_release_approval(environment, pull, reviews, record, root):
     require(pull.get("number") == approval_pr_number,
             "approval reference PR does not match the retrieved PR")
     matches = [review for review in reviews if review.get("id") == review_id]
-    require(len(matches) == 1 and len(reviews) < 100,
-            "approval review is missing or review history is ambiguous")
+    require(len(matches) == 1 and len({item.get("id") for item in reviews}) == len(reviews),
+            "approval review is missing, duplicated or review history is ambiguous")
     review = matches[0]
     user = review.get("user", {})
     approver_reviews = [item for item in reviews
@@ -242,14 +242,29 @@ def validate_release_approval(environment, pull, reviews, record, root):
             "merge_commit": merge_commit, "policy_sha256": policy_digest}
 
 
+def fetch_approval_reviews(token, number):
+    reviews = []
+    for page in range(1, 11):
+        batch = api(token, PREFIX + "/pulls/" + str(number) +
+                    "/reviews?per_page=100&page=" + str(page))
+        require(isinstance(batch, list) and len(batch) <= 100,
+                "invalid approval review page")
+        reviews.extend(batch)
+        if len(batch) < 100:
+            require(len({item.get("id") for item in reviews}) == len(reviews),
+                    "duplicate approval review across pages")
+            return reviews
+    raise ValueError("approval review history exceeds bounded 1000-review limit")
+
+
 def verify_release_approval(token, record, root):
     number, review_id = approval_reference(record["approval_reference"])
     pull = api(token, PREFIX + "/pulls/" + str(number))
-    reviews = api(token, PREFIX + "/pulls/" + str(number) + "/reviews?per_page=100")
+    reviews = fetch_approval_reviews(token, number)
     environment = api(token, PREFIX + "/environments/" +
                       urllib.parse.quote(APPROVAL_ENVIRONMENT, safe=""))
-    require(any(review.get("id") == review_id for review in reviews),
-            "approval reference does not resolve to a review")
+    require(sum(review.get("id") == review_id for review in reviews) == 1,
+            "approval reference does not resolve uniquely to a review")
     return validate_release_approval(environment, pull, reviews, record, root)
 
 
