@@ -561,6 +561,13 @@ def changed_protected_inputs(paths):
     )
 
 
+def candidate_aggregate_consistent(source, regressions, consumer, candidate):
+    expected = ("success" if all(value == "success"
+                                 for value in (source, regressions, consumer))
+                else "failure")
+    return candidate == expected
+
+
 def workflow_receipt(run):
     return {
         "run_id": run["id"], "attempt": run["run_attempt"],
@@ -639,12 +646,9 @@ def evaluate(token, root, number, base, head):
     if candidate["conclusion"] not in ("success", "failure"):
         return ("action_required", "BLOCKED: DEV-10 candidate aggregate is incomplete",
                 route, evidence)
-    expected_candidate = (
-        "success" if all(value == "success" for value in
-                         (source["conclusion"], engineering[-2], engineering[-1]))
-        else "failure"
-    )
-    if candidate["conclusion"] != expected_candidate:
+    if not candidate_aggregate_consistent(
+            source["conclusion"], engineering[-2], engineering[-1],
+            candidate["conclusion"]):
         return ("failure", "DEV-10 candidate aggregate contradicts its component jobs",
                 route, evidence)
     if dev10_run["conclusion"] == "failure":
