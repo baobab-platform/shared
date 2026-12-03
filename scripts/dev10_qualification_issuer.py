@@ -480,7 +480,12 @@ def main():
             publish_blocked(token, args.pr, base, head, authority_raw, error)
             return 1
         bound_pr(token, args.pr, base, head)
-        conclusion, reason, route, evidence = evaluate(token, root, args.pr, base, head)
+        try:
+            conclusion, reason, route, evidence = evaluate(token, root, args.pr, base, head)
+        except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError,
+                urllib.error.URLError) as error:
+            publish_blocked(token, args.pr, base, head, authority_raw, error)
+            return 1
         receipt = {"repository_id": REPO_ID, "pr": args.pr, "base_sha": base, "head_sha": head,
                    "issuer_app_id": APP_ID, "installation_id": INSTALLATION_ID,
                    "authority_sha256": hashlib.sha256(authority_raw.encode()).hexdigest(),
