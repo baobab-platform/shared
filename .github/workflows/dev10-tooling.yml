@@ -41,6 +41,8 @@ jobs:
       - run: bash scripts/tests/test_dev10_qualification_candidate.sh
       - run: python3 -m py_compile scripts/dev10_qualification_issuer.py
       - run: python3 -B -m unittest discover -s scripts/tests -p test_dev10_qualification_issuer.py -v
+      - run: python3 -m py_compile scripts/audit_dev10_environment_custody.py
+      - run: python3 -B -m unittest discover -s scripts/tests -p test_audit_dev10_environment_custody.py -v
   private-consumer:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
