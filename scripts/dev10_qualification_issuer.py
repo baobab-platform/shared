@@ -84,7 +84,8 @@ def read_authority(root, raw, now):
                 "check_context": CONTEXT, "policy": routing.POLICY,
                 "state": "APPROVED"}
     require(all(record.get(k) == v for k, v in expected.items()), "unapproved authority")
-    for key in ("approval_reference", "approver", "custodian", "revocation_source"):
+    for key in ("approval_reference", "approver", "custodian", "revocation_source",
+                "effective_at", "expires_at"):
         require(isinstance(record.get(key), str) and record[key].strip(),
                 "missing authority field: " + key)
     require(timestamp(record["effective_at"]) <= now < timestamp(record["expires_at"]),
