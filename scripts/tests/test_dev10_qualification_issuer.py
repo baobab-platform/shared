@@ -43,13 +43,19 @@ class ProviderOutageTests(unittest.TestCase):
         from unittest.mock import patch
         self.assertTrue(issuer.provider_checkout_log_matches(self.root, self.job, self.log))
         with patch.object(issuer, "fetch_job_logs", return_value=self.log):
-            self.assertTrue(issuer.source_acquisition_blocked(
-                "token", self.root, self.job))
+            evidence = issuer.source_acquisition_evidence("token", self.root, self.job)
+        self.assertTrue(evidence["verified_outage"])
+        self.assertEqual(evidence["classification"],
+                         "GITHUB_STAFF_DISABLED_PROVIDER_REPOSITORY_HTTP_403")
+        self.assertEqual(evidence["http_status"], 403)
+        self.assertRegex(evidence["job_log_sha256"], r"^[0-9a-f]{64}$")
 
     def test_wrong_target_ref_and_non_403_fail_closed(self):
+        from unittest.mock import patch
         for changed in (
             self.log.replace("baobab-platform/baobab-dev", "baobab-platform/other"),
             self.log.replace("ref: " + self.provider_ref, "ref: " + "0" * 40),
+            self.log.replace("ref: " + self.provider_ref, "ref: invalid-ref"),
             self.log.replace("error: 403", "error: 404"),
             self.log.replace("Access to this repository has been disabled by GitHub staff.",
                              "Repository not found"),
@@ -57,6 +63,9 @@ class ProviderOutageTests(unittest.TestCase):
                              "fatal: unable to access: Could not resolve host")
         ):
             self.assertFalse(issuer.provider_checkout_log_matches(self.root, self.job, changed))
+            with patch.object(issuer, "fetch_job_logs", return_value=changed):
+                self.assertIsNone(issuer.source_acquisition_blocked(
+                    "token", self.root, self.job))
 
     def test_validator_execution_or_failure_is_never_excused(self):
         from unittest.mock import patch
