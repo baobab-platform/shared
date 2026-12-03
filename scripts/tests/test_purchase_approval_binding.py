@@ -597,6 +597,9 @@ class PurchaseApprovalBindingTests(unittest.TestCase):
             and component["source_reference"] == line["line_id"]
         )
         merchandise["amount_minor"] = 100
+        valuation["buyer_commitment_amount_minor"] = sum(
+            component["amount_minor"] for component in valuation["components"]
+        )
         valuation["valuation_digest"] = valuation_digest(valuation)
         self.assertTrue(valuation_reconciles(valuation, purchase))
 
