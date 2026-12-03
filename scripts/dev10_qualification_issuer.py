@@ -799,7 +799,7 @@ def issue_for_pr(token, root, pr_number, base, head, authority_raw, record, appr
                         ValueError("PR base is not the current protected main SHA"))
         return
     try:
-        bound_pr(token, pr_number, base, head)
+        pr = bound_pr(token, pr_number, base, head)
         conclusion, reason, route, evidence = evaluate(
             token, root, pr_number, base, head)
     except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError,
@@ -826,7 +826,7 @@ def issue_for_pr(token, root, pr_number, base, head, authority_raw, record, appr
         "routing": route, "evidence": evidence
     }
     try:
-        bound_pr(token, pr_number, base, head)
+        pr = bound_pr(token, pr_number, base, head)
         current_record = read_authority(
             root, authority_raw, dt.datetime.now(dt.timezone.utc))
         current_approval = verify_release_approval(token, current_record, root)
@@ -836,8 +836,14 @@ def issue_for_pr(token, root, pr_number, base, head, authority_raw, record, appr
         return
     receipt["release_approval"] = current_approval
     receipt["authority_sha256"] = hashlib.sha256(authority_raw.encode()).hexdigest()
+    check_sha = evidence.get("qualification_check_sha")
+    if not isinstance(check_sha, str) or re.fullmatch(r"[0-9a-f]{40}", check_sha) is None:
+        merge_sha = pr.get("merge_commit_sha")
+        check_sha = (merge_sha if isinstance(merge_sha, str) and
+                     re.fullmatch(r"[0-9a-f]{40}", merge_sha) else head)
+    receipt["check_sha"] = check_sha
     check = upsert_qualification_check(
-        token, pr_number, base, head, conclusion, reason, receipt)
+        token, pr_number, base, head, check_sha, conclusion, reason, receipt)
     print("Published qualification check " + str(check["id"]) + ": " + conclusion)
 
 
