@@ -154,10 +154,15 @@ def authenticate(private_key):
             installation["account"]["login"] == "baobab-platform" and
             installation["repository_selection"] == "selected" and
             installation.get("suspended_at") is None, "invalid installation")
-    # The dedicated issuer has only the permissions it consumes.
+    # The token is limited to the permissions consumed by the issuer. Permit the
+    # pre-provisioned Statuses grant at installation level, but never request it.
     allowed = {"actions": "read", "checks": "write", "contents": "read",
                "metadata": "read", "pull_requests": "read"}
-    require(installation["permissions"] == allowed, "unexpected installation permissions")
+    granted = installation["permissions"]
+    extras = {key: value for key, value in granted.items() if key not in allowed}
+    require(all(granted.get(key) == value for key, value in allowed.items()) and
+            extras in ({}, {"statuses": "write"}),
+            "installation grant is missing required permissions or has unapproved extras")
     issued = api(jwt, "/app/installations/" + str(INSTALLATION_ID) + "/access_tokens", "POST",
                  {"repository_ids": [REPO_ID], "permissions": {
                      "actions": "read", "checks": "write", "contents": "read",
