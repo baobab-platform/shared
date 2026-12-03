@@ -77,6 +77,7 @@ def read_authority(root, raw, now):
             result[key] = value
         return result
     record = json.loads(raw, object_pairs_hook=unique)
+    require(isinstance(record, dict), "authority record must be a JSON object")
     expected = {"schema": "dev10-qualification-authority.v1", "repository": REPO,
                 "repository_id": REPO_ID, "target_branch": "main",
                 "app_id": APP_ID, "installation_id": INSTALLATION_ID,
