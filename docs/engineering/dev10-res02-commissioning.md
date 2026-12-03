@@ -31,3 +31,8 @@ Authority: ADR-SHARED-047, routing-authority specification, #494 and #475.
 
 ## Delivery boundary
 Keep increments small. This draft starts with the commissioning acceptance register; it is not an executable issuer or proof of live custody. No repository settings, secrets, App grants or required checks are changed by this document. Split follow-up implementation if necessary; no blanket exception or premature activation. Record evidence and blockers per increment, with three-day disposition review.
+
+## EA-DEV implementation register
+- [x] Record initial source/governance checkpoint in the JSON register and synchronized generated Markdown view.
+- [ ] Update DEV-10 and applicable DEV-14/15 dependencies at each independently verified C1–C4 milestone; preserve historical runtime dates, cases and receipts.
+- [ ] Run `python3 scripts/ea_dev_register.py --check` and register regression tests on final head; no acceptance promotion without evidence.
