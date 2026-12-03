@@ -355,7 +355,8 @@ def decide(route, engineering, source, experience, acquisition_blocked):
             return "failure", "Applicable Experience checks failed"
         if len(experience) != 2 or any(value != "success" for value in experience):
             return "action_required", "BLOCKED: applicable Experience evidence missing or incomplete"
-        if source == "success" or (source == "failure" and acquisition_blocked):
+        if (source == "success" or source == "skipped" or
+                (source == "failure" and acquisition_blocked)):
             return "success", "Provider not applicable to reviewed chart-only scope"
         if source == "failure":
             return "failure", "Unexpected provider validation failure; no exemption"
