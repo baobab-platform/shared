@@ -96,7 +96,10 @@ def read_authority(root, raw, now):
                 for value in record["sha256"].values()),
             "invalid approved bundle digest")
     for name in approved_paths:
-        data = (root / name).read_bytes()
+        path = root / name
+        require(path.is_file() and not path.is_symlink(),
+                "approved input must remain a regular file: " + name)
+        data = path.read_bytes()
         require(hashlib.sha256(data).hexdigest() == record["sha256"][name],
                 "approval digest mismatch: " + name)
     return record
@@ -346,7 +349,8 @@ def approved_files(root):
             paths.update(
                 item.relative_to(root).as_posix()
                 for item in directory.rglob("*")
-                if item.is_file() and item.suffix in (".yml", ".yaml")
+                if (item.is_file() or item.is_symlink()) and
+                item.suffix in (".yml", ".yaml")
             )
     return tuple(sorted(paths))
 
