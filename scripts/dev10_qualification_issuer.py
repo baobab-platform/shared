@@ -310,7 +310,9 @@ def jobs_for(token, number, base, head, workflow):
     require(matches, "missing exact-base workflow: " + workflow)
     # Never choose an older successful run over a newer pending or failing run.
     run = max(matches, key=lambda r: (r["created_at"], r["id"]))
-    require(run["status"] == "completed", "workflow not completed: " + workflow)
+    require(run["status"] == "completed" and
+            run.get("conclusion") in ("success", "failure"),
+            "workflow is not in a supported terminal state: " + workflow)
     attempt = run["run_attempt"]
     listing = api(token, PREFIX + "/actions/runs/" + str(run["id"]) +
                   "/attempts/" + str(attempt) + "/jobs?per_page=100")
@@ -319,8 +321,10 @@ def jobs_for(token, number, base, head, workflow):
     for job in listing["jobs"]:
         require(job["name"] not in jobs, "duplicate job name")
         require(job["run_id"] == run["id"] and job["head_sha"] == head and
-                job["status"] == "completed" and job["run_attempt"] == attempt,
-                "job identity mismatch")
+                job["status"] == "completed" and job["run_attempt"] == attempt and
+                job.get("conclusion") in ("success", "failure", "cancelled", "skipped",
+                                          "timed_out", "action_required", "neutral"),
+                "job identity or terminal conclusion mismatch")
         jobs[job["name"]] = job
     return run, jobs
 
@@ -333,6 +337,9 @@ def checked_job(token, jobs, name, head):
             check["head_sha"] == head and check["name"] == name and
             check["status"] == "completed" and check["conclusion"] == job["conclusion"],
             "check identity mismatch: " + name)
+    job = dict(job)
+    job["check_run_id"] = check["id"]
+    job["check_conclusion"] = check["conclusion"]
     return job
 
 
