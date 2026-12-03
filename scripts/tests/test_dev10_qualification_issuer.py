@@ -199,6 +199,48 @@ class TerminalEvidenceTests(unittest.TestCase):
                 issuer.checked_job("token", {job["name"]: job}, job["name"], head)
 
 
+class CheckPublicationTests(unittest.TestCase):
+    def test_summary_contains_real_newlines_and_creates_check(self):
+        from unittest.mock import patch
+        head, base = "b" * 40, "a" * 40
+        existing = {"total_count": 0, "check_runs": []}
+        created = {"id": 77, "app": {"id": issuer.APP_ID}, "head_sha": head,
+                   "name": issuer.CONTEXT, "conclusion": "success",
+                   "external_id": "res02:501:" + base + ":" + head}
+        calls = []
+        def fake_api(token, path, method="GET", payload=None):
+            calls.append((path, method, payload))
+            return existing if method == "GET" else created
+        with patch.object(issuer, "api", side_effect=fake_api):
+            check = issuer.upsert_qualification_check(
+                "token", 501, base, head, "success", "passed", {"decision": "PASS"})
+        self.assertEqual(check["id"], 77)
+        summary = calls[1][2]["output"]["summary"]
+        self.assertIn("\\n", summary)
+        self.assertNotIn("\\\\n", summary)
+
+    def test_base_change_updates_existing_check_for_same_head(self):
+        from unittest.mock import patch
+        head, base = "b" * 40, "c" * 40
+        existing = {"total_count": 1, "check_runs": [{
+            "id": 77, "name": issuer.CONTEXT, "app": {"id": issuer.APP_ID},
+            "head_sha": head, "external_id": "res02:501:" + "a" * 40 + ":" + head
+        }]}
+        updated = {"id": 77, "app": {"id": issuer.APP_ID}, "head_sha": head,
+                   "name": issuer.CONTEXT, "conclusion": "action_required",
+                   "external_id": "res02:501:" + base + ":" + head}
+        calls = []
+        def fake_api(token, path, method="GET", payload=None):
+            calls.append((path, method, payload))
+            return existing if method == "GET" else updated
+        with patch.object(issuer, "api", side_effect=fake_api):
+            issuer.upsert_qualification_check(
+                "token", 501, base, head, "action_required", "blocked", {"decision": "BLOCKED"})
+        self.assertEqual(calls[1][0], "/check-runs/77")
+        self.assertEqual(calls[1][1], "PATCH")
+        self.assertEqual(calls[1][2]["external_id"], updated["external_id"])
+
+
 class SweepTests(unittest.TestCase):
     def setUp(self):
         self.pr = {
