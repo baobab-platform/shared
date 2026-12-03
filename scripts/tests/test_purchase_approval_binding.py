@@ -33,8 +33,26 @@ def no_duplicate_pairs(pairs):
     return result
 
 
+def parse_binding_json(raw_json):
+    """Parse untrusted binding JSON without losing duplicate object keys."""
+    if not isinstance(raw_json, str):
+        raise TypeError("binding JSON input must be text")
+    return json.loads(
+        raw_json,
+        object_pairs_hook=no_duplicate_pairs,
+        parse_constant=lambda value: (_ for _ in ()).throw(
+            ValueError(f"non-finite JSON number: {value}")
+        ),
+    )
+
+
 def load_json(path):
-    return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=no_duplicate_pairs)
+    return parse_binding_json(path.read_text(encoding="utf-8"))
+
+
+def canonical_binding_bytes(raw_json):
+    """Required wire-input path: reject duplicate keys before digesting."""
+    return canonical_bytes(parse_binding_json(raw_json))
 
 
 def validate_canonical_value(value):
@@ -49,6 +67,8 @@ def validate_canonical_value(value):
     if isinstance(value, str):
         if unicodedata.normalize("NFC", value) != value:
             raise ValueError("digest strings must be Unicode NFC")
+        if any(0xD800 <= ord(character) <= 0xDFFF for character in value):
+            raise ValueError("unpaired surrogate code points are forbidden")
         return
     if isinstance(value, list):
         for item in value:
@@ -63,15 +83,54 @@ def validate_canonical_value(value):
     raise ValueError(f"unsupported digest input type: {type(value).__name__}")
 
 
-def canonical_bytes(document):
+def canonical_string(value):
+    """Encode one JSON string with the profile's single permitted escape form."""
+    validate_canonical_value(value)
+    short_escapes = {
+        '"': '\\\"',
+        "\\\\": "\\\\\\\\",
+        "\\b": "\\\\b",
+        "\\t": "\\\\t",
+        "\\n": "\\\\n",
+        "\\f": "\\\\f",
+        "\\r": "\\\\r",
+    }
+    pieces = ['"']
+    for character in value:
+        if character in short_escapes:
+            pieces.append(short_escapes[character])
+        elif ord(character) <= 0x1F:
+            pieces.append(f"\\\\u{ord(character):04x}")
+        else:
+            pieces.append(character)
+    pieces.append('"')
+    return "".join(pieces)
+
+
+def canonical_json(document):
     validate_canonical_value(document)
-    return json.dumps(
-        document,
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
-        allow_nan=False,
-    ).encode("utf-8")
+    if document is None:
+        return "null"
+    if document is True:
+        return "true"
+    if document is False:
+        return "false"
+    if isinstance(document, int):
+        return str(document)
+    if isinstance(document, str):
+        return canonical_string(document)
+    if isinstance(document, list):
+        return "[" + ",".join(canonical_json(item) for item in document) + "]"
+    if isinstance(document, dict):
+        return "{" + ",".join(
+            canonical_string(key) + ":" + canonical_json(document[key])
+            for key in sorted(document)
+        ) + "}"
+    raise ValueError(f"unsupported digest input type: {type(document).__name__}")
+
+
+def canonical_bytes(document):
+    return canonical_json(document).encode("utf-8")
 
 
 def normalize_purchase_facts(document):
@@ -668,6 +727,34 @@ class PurchaseApprovalBindingTests(unittest.TestCase):
     def test_canonicalizer_rejects_float(self):
         with self.assertRaises(ValueError):
             canonical_bytes({"amount": 1.5})
+
+    def test_canonicalizer_uses_language_independent_escape_vectors(self):
+        for vector in VECTORS["canonical_json_vectors"]:
+            with self.subTest(vector=vector["name"]):
+                actual = canonical_bytes(vector["input"])
+                self.assertEqual(vector["canonical_utf8"].encode("utf-8"), actual)
+                self.assertEqual(
+                    vector["expected_digest"],
+                    domain_digest(
+                        "baobab.trade.purchase-approval.canonical-json.v1",
+                        vector["input"],
+                    ),
+                )
+
+    def test_wire_parser_rejects_root_and_nested_duplicate_keys_before_digest(self):
+        duplicate_documents = (
+            '{"operation":"first","operation":"second"}',
+            '{"challenge":{"id":"first","id":"second"}}',
+            '{"operation":"first","\\u006fperation":"second"}',
+        )
+        for raw_json in duplicate_documents:
+            with self.subTest(raw_json=raw_json):
+                with self.assertRaisesRegex(ValueError, "duplicate JSON object key"):
+                    canonical_binding_bytes(raw_json)
+
+    def test_wire_parser_rejects_unpaired_surrogate(self):
+        with self.assertRaisesRegex(ValueError, "unpaired surrogate"):
+            canonical_binding_bytes('{"value":"\\ud800"}')
 
     def test_canonicalizer_requires_pre_normalized_text(self):
         for vector in VECTORS["canonical_text_vectors"]:
