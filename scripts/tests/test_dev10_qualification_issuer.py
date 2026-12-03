@@ -277,6 +277,18 @@ class TerminalEvidenceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 issuer.jobs_for("token", 501, "a" * 40, "b" * 40, "ci.yml")
 
+    def test_jobs_for_rejects_duplicate_named_jobs(self):
+        from unittest.mock import patch
+        run = self.make_run()
+        workflow_listing = {"total_count": 1, "workflow_runs": [run]}
+        job = {"id": 2, "name": "Canonical CI / Result", "run_id": 1,
+               "head_sha": run["head_sha"], "status": "completed", "run_attempt": 1,
+               "conclusion": "success"}
+        jobs_listing = {"total_count": 2, "jobs": [job, dict(job, id=3)]}
+        with patch.object(issuer, "api", side_effect=[workflow_listing, jobs_listing]):
+            with self.assertRaises(ValueError):
+                issuer.jobs_for("token", 501, "a" * 40, "b" * 40, "ci.yml")
+
     def test_jobs_for_rejects_stale_attempt(self):
         from unittest.mock import patch
         run = self.make_run(attempt=2)
@@ -306,6 +318,7 @@ class TerminalEvidenceTests(unittest.TestCase):
         for change in (
             {"head_sha": source_head},
             {"conclusion": "failure"},
+            {"name": "wrong context"},
             {"app": {"id": 999}}
         ):
             invalid = dict(check, **change)
@@ -504,6 +517,36 @@ class SweepTests(unittest.TestCase):
              patch.object(issuer, "issue_for_pr") as issue:
             self.assertEqual(issuer.sweep_open_prs("token", Path("."), "record"), 0)
         self.assertEqual(issue.call_args.args[3:5], ("a" * 40, "d" * 40))
+
+    def test_revoked_approval_after_evaluation_blocks_publication(self):
+        from unittest.mock import patch
+        pr = {"state": "open", "draft": False,
+              "base": {"ref": "main", "sha": "a" * 40, "repo": {"id": issuer.REPO_ID}},
+              "head": {"sha": "b" * 40, "repo": {"id": issuer.REPO_ID}}}
+        record = {
+            "approval_reference": "approval", "custodian": "custodian",
+            "revocation_source": "revocations", "effective_at": "2026-12-03T04:00:00Z",
+            "expires_at": "2026-12-10T04:00:00Z", "evaluator_commit": "c" * 40,
+            "sha256": {
+                "scripts/dev10_qualification_issuer.py": "d" * 64,
+                "scripts/dev10_gate_routing.py": "e" * 64
+            }
+        }
+        with patch.dict(issuer.os.environ, {"GITHUB_SHA": "a" * 40}), \
+             patch.object(issuer, "bound_pr", return_value=pr), \
+             patch.object(issuer, "evaluate", return_value=(
+                 "success", "passed", {"provider_qualification": "REQUIRED"},
+                 {"qualification_check_sha": "f" * 40})), \
+             patch.object(issuer, "read_authority", return_value=record), \
+             patch.object(issuer, "verify_release_approval",
+                          side_effect=ValueError("approval superseded")), \
+             patch.object(issuer, "publish_blocked") as blocked, \
+             patch.object(issuer, "upsert_qualification_check") as publish:
+            issuer.issue_for_pr("token", Path("."), 501, "a" * 40, "b" * 40,
+                                "authority", record, {"approved": True})
+        blocked.assert_called_once()
+        publish.assert_not_called()
+
 
     def test_stale_base_is_blocked_before_evaluation(self):
         from unittest.mock import patch
