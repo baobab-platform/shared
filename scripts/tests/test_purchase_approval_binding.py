@@ -51,8 +51,11 @@ def load_json(path):
 
 
 def canonical_binding_bytes(raw_json):
-    """Required wire-input path: reject duplicate keys before digesting."""
-    return canonical_bytes(parse_binding_json(raw_json))
+    """Required wire-input path: reject duplicates before schema checks/digesting."""
+    document = parse_binding_json(raw_json)
+    if not isinstance(document, dict):
+        raise ValueError("purchase approval binding JSON must be an object")
+    return canonical_bytes(document)
 
 
 def validate_canonical_value(value):
@@ -78,6 +81,7 @@ def validate_canonical_value(value):
         for key, item in value.items():
             if not isinstance(key, str) or unicodedata.normalize("NFC", key) != key:
                 raise ValueError("digest object keys must be NFC strings")
+            validate_canonical_value(key)
             validate_canonical_value(item)
         return
     raise ValueError(f"unsupported digest input type: {type(value).__name__}")
@@ -740,6 +744,12 @@ class PurchaseApprovalBindingTests(unittest.TestCase):
                         vector["input"],
                     ),
                 )
+
+    def test_wire_parser_is_the_binding_input_canonicalization_path(self):
+        raw_json = json.dumps(BINDING, ensure_ascii=False)
+        self.assertEqual(canonical_bytes(BINDING), canonical_binding_bytes(raw_json))
+        with self.assertRaisesRegex(ValueError, "must be an object"):
+            canonical_binding_bytes('["not","a","binding"]')
 
     def test_wire_parser_rejects_root_and_nested_duplicate_keys_before_digest(self):
         duplicate_documents = (
