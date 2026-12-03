@@ -410,7 +410,7 @@ approved pins or connected qualification**:
 
 | Repository | Inspected `main` commit | Current limitation relevant to this proposal |
 | --- | --- | --- |
-| Shared | `0d02ddeaf70ec3d42dbc6bb3262ccd8564290bea` | This PR's contract remains Proposed |
+| Shared | `5f1b657919bb4d418bc2e635ea4d7d033433e8e5` | Current main at reconciliation; this PR's contract remains Proposed |
 | IAM | `c076c065cbd969046aa48ea2b58042ee7e4ed9ff` | N06 source has the 90s/30s A3 proof profile, but no Trade-facing proof-reference handoff |
 | Trade | `ea1f5551eab9bc8d4235b35b2be9726b2168ada8` | #240 adds policy-revision checks; no authoritative pending-approval endpoint/lifecycle or atomic proof/outcome transaction |
 | CP | `e51fb89a9c48a4cdab2cd77eaa2d752175999e03` | ADR-BCP-028 remains Proposed; no connected approval handoff |
