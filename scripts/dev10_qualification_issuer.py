@@ -181,7 +181,7 @@ def authenticate(private_key):
 
 def approval_reference(value):
     match = re.fullmatch(
-        r"https://github\\.com/baobab-platform/shared/pull/([1-9][0-9]*)"
+        r"https://github\.com/baobab-platform/shared/pull/([1-9][0-9]*)"
         r"#pullrequestreview-([1-9][0-9]*)", value)
     require(match is not None, "approval reference must identify an exact Shared PR review")
     return int(match.group(1)), int(match.group(2))
@@ -340,12 +340,12 @@ def provider_checkout_contract(root):
     """Read the approved immutable provider checkout contract from protected main."""
     workflow = (root / ".github" / "workflows" / "dev10-tooling.yml").read_text()
     pattern = re.compile(
-        r"(?m)^      - uses: actions/checkout@([0-9a-f]{40})[^\\n]*\\n"
-        r"        with:\\n"
-        r"          repository: baobab-platform/baobab-dev\\n"
-        r"          ref: ([0-9a-f]{40})\\n"
-        r"          path: \.dev10-provider\\n"
-        r"          persist-credentials: false(?:\\r?\\n|$)"
+        r"(?m)^      - uses: actions/checkout@([0-9a-f]{40})[^\n]*\n"
+        r"        with:\n"
+        r"          repository: baobab-platform/baobab-dev\n"
+        r"          ref: ([0-9a-f]{40})\n"
+        r"          path: \.dev10-provider\n"
+        r"          persist-credentials: false(?:\r?\n|$)"
     )
     matches = list(pattern.finditer(workflow))
     require(len(matches) == 1, "approved provider checkout contract is missing or ambiguous")
@@ -381,7 +381,7 @@ def fetch_job_logs(token, job_id):
                 if name.endswith(".txt"):
                     texts.append(archive.read(name).decode("utf-8", errors="replace"))
             require(texts, "job log archive contains no text logs")
-            return "\\n".join(texts)
+            return "\n".join(texts)
     return data.decode("utf-8", errors="replace")
 
 
@@ -401,7 +401,7 @@ def provider_checkout_log_matches(root, job, log):
             checkouts[1].get("name") == "Run actions/checkout@" + action_sha and
             len(validators) == 1 and validators[0].get("conclusion") == "skipped"):
         return False
-    groups = list(re.finditer(r"##\\[group\\]Run actions/checkout@([0-9a-f]{40})", log))
+    groups = list(re.finditer(r"##\[group\]Run actions/checkout@([0-9a-f]{40})", log))
     if len(groups) != 2 or groups[1].group(1) != action_sha:
         return False
     end = log.find("##[group]", groups[1].end())
@@ -547,7 +547,7 @@ def evaluate(token, root, number, base, head):
 def upsert_qualification_check(token, pr_number, base, head, conclusion, reason, receipt):
     """Maintain one issuer check per exact PR base/head instead of accumulating duplicates."""
     external_id = "res02:" + str(pr_number) + ":" + base + ":" + head
-    summary = "Qualification receipt:\\n" + json.dumps(receipt, sort_keys=True, indent=2)
+    summary = "Qualification receipt:\n" + json.dumps(receipt, sort_keys=True, indent=2)
     query = urllib.parse.urlencode({
         "check_name": CONTEXT, "app_id": APP_ID, "per_page": 100
     })
