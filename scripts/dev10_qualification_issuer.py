@@ -360,6 +360,7 @@ def evaluate(token, root, number, base, head):
     require(git(root, "rev-parse", "FETCH_HEAD").decode().strip() == head, "fetched head changed")
     route = routing.evaluate(root, base, head)
     require(route["merge_base_sha"] == base, "candidate must include current base")
+    route = dict(route, execution_mode="PROTECTED_ISSUER")
     changed = git(root, "diff", "--name-only", "--no-renames", "-z", base, head, "--").split(bytes([0]))
     changed = [path.decode("utf-8", errors="surrogateescape") for path in changed if path]
     protected_changes = changed_protected_inputs(changed)
@@ -421,6 +422,10 @@ def main():
                    "authority_sha256": hashlib.sha256(authority_raw.encode()).hexdigest(),
                    "approval_reference": record["approval_reference"],
                    "release_approval": approval,
+                   "custodian": record["custodian"],
+                   "revocation_source": record["revocation_source"],
+                   "authority_effective_at": record["effective_at"],
+                   "authority_expires_at": record["expires_at"],
                    "evaluator_commit": record["evaluator_commit"], "policy": routing.POLICY,
                    "policy_sha256": record["sha256"]["scripts/dev10_gate_routing.py"],
                    "decision": ("PASS" if conclusion == "success" else
