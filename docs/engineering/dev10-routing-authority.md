@@ -48,3 +48,16 @@ The effective rule must require the named check from the approved integration ID
 Capture actual check-run IDs, head/base SHAs, effective rules and merge refusal for these cases in a protected test target. Approval for activation is separate from approval of this proposal. Record the previous configuration and verify restoration of the unconditional gate before enabling enforcement. Do not remove an existing check while replacement behaviour is unverified.
 
 GitHub documents the status check context and integration ID in its [repository rules API](https://docs.github.com/en/rest/repos/rules).
+
+
+## Non-secret Environment custody witness
+
+The job-level `environment: dev10-qualification` declaration is necessary but does not prove the effective GitHub secret scopes or deployment protections. Before merge, collect a configuration-layer witness without reading or exposing any secret value:
+
+1. Run `python3 scripts/audit_dev10_environment_custody.py --expected-reviewer <independent-reviewer-login>` from the reviewed Shared branch.
+2. Supply `GH_TOKEN` through the process environment. The token must be authorised to read this repository's Actions Environment and repository secret metadata, and the organisation's Actions secret metadata. The organisation-level endpoint may require organisation administration access; a 403 or incomplete response is **UNVERIFIED**, not evidence that the organisation secret is absent.
+3. The script reads only the Environment configuration, Environment/repository/organisation secret **names**, and the expected reviewer's public GitHub account ID. It never requests secret values and never prints request headers or response bodies.
+4. Retain the complete JSON output as a non-secret PR witness. It records the observation time, Environment ID, effective deployment policy, configured reviewers and seven explicit custody checks. A `PASS` requires the named key to exist only at Environment scope, the expected independent reviewer to be configured, self-review prevention, protected-branch deployment restriction, and disabled administrator bypass.
+5. If any API scope is unavailable, rerun with an appropriately authorised read-only administrative identity. Do not infer absence from a permission error, create/rotate the key, change App permissions, or weaken Environment protection to make the audit pass.
+
+The script is read-only and does not modify Environment settings, secrets, branch rules, workflows or App installation. Its result is a point-in-time configuration witness, not proof that a particular workflow run received the key. The workflow's job-level Environment binding and the Environment's required-reviewer gate remain separate, required controls. Attach the witness to the exact PR head and repeat it after any relevant configuration change.
