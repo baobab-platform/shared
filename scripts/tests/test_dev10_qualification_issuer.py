@@ -515,6 +515,8 @@ class PublicationRaceTests(unittest.TestCase):
              patch.object(issuer, "evaluate", return_value=(
                  "success", "passed", {"provider_qualification": "REQUIRED"},
                  {"qualification_check_sha": "f" * 40})), \
+             patch.object(issuer, "read_authority", return_value=record), \
+             patch.object(issuer, "verify_release_approval", return_value={"approved": True}), \
              patch.object(issuer, "publish_blocked") as blocked, \
              patch.object(issuer, "upsert_qualification_check") as publish:
             issuer.issue_for_pr("token", Path("."), 501, "a" * 40, "b" * 40,
