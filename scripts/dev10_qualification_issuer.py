@@ -316,7 +316,10 @@ def main():
                    "authority_sha256": hashlib.sha256(authority_raw.encode()).hexdigest(),
                    "approval_reference": record["approval_reference"],
                    "evaluator_commit": record["evaluator_commit"], "policy": routing.POLICY,
-                   "result": conclusion, "reason": reason, "routing": route, "evidence": evidence}
+                   "decision": ("PASS" if conclusion == "success" else
+                                "FAIL" if conclusion == "failure" else "BLOCKED"),
+                   "check_conclusion": conclusion, "reason": reason,
+                   "routing": route, "evidence": evidence}
         # Re-read exact refs and authority expiry; no publication for an obsolete candidate.
         bound_pr(token, args.pr, base, head)
         read_authority(root, authority_raw, dt.datetime.now(dt.timezone.utc))
