@@ -1,4 +1,5 @@
 """Unit fixtures for the independently executed DEV-10 issuer (no credentials)."""
+import re
 import sys
 from pathlib import Path
 import unittest
@@ -128,7 +129,7 @@ class ProtectedInputTests(unittest.TestCase):
         self.assertEqual(bundle["policy_sha256"],
                          bundle["sha256"]["scripts/dev10_gate_routing.py"])
         self.assertRegex(bundle["evaluator_commit"], r"^[0-9a-f]{40}$")
-        self.assertTrue(all(__import__("re").fullmatch(r"[0-9a-f]{64}", value)
+        self.assertTrue(all(re.fullmatch(r"[0-9a-f]{64}", value)
                             for value in bundle["sha256"].values()))
 
     def test_protected_evaluator_workflow_and_test_changes_block(self):
