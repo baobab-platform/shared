@@ -636,6 +636,29 @@ def candidate_aggregate_consistent(source, regressions, consumer, candidate):
     return candidate == expected
 
 
+def candidate_aggregate_log_matches(job, source, regressions, consumer, candidate, log):
+    """Prove the trusted candidate aggregator step ran and reported its exact inputs."""
+    if job.get("conclusion") != candidate:
+        return False
+    steps = [step for step in job.get("steps", [])
+             if step.get("name") == "Evaluate existing DEV-10 evidence without granting authority"]
+    if len(steps) != 1 or steps[0].get("conclusion") != candidate:
+        return False
+    expected = (
+        "source-matrix=" + source,
+        "independent-regressions=" + regressions,
+        "private-consumer=" + consumer
+    )
+    if not all(line in log.splitlines() for line in expected):
+        return False
+    if candidate == "success":
+        return ("DEV-10 evidence aggregate passed; candidate only, not protected "
+                "applicability or programme acceptance") in log
+    if candidate == "failure":
+        return "DEV-10 evidence incomplete or unsuccessful; no qualification granted" in log
+    return False
+
+
 def workflow_receipt(run, base, source_head):
     return {
         "run_id": run["id"], "attempt": run["run_attempt"],
@@ -727,6 +750,18 @@ def evaluate(token, root, number, base, head):
             source["conclusion"], engineering[-2], engineering[-1],
             candidate["conclusion"]):
         return ("failure", "DEV-10 candidate aggregate contradicts its component jobs",
+                route, evidence)
+    try:
+        candidate_log = fetch_job_logs(token, candidate["id"])
+    except Exception:
+        return ("action_required",
+                "BLOCKED: DEV-10 candidate aggregate execution log is unavailable",
+                route, evidence)
+    if not candidate_aggregate_log_matches(
+            candidate, source["conclusion"], engineering[-2], engineering[-1],
+            candidate["conclusion"], candidate_log):
+        return ("failure",
+                "DEV-10 candidate aggregate step did not report the exact component evidence",
                 route, evidence)
     if not dev10_workflow_failure_explained(
             dev10_run["conclusion"], source["conclusion"], candidate["conclusion"]):
