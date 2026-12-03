@@ -423,6 +423,23 @@ def publish_blocked(token, pr_number, base, head, authority_raw, error):
     external_id = ("res02-blocked:" + str(pr_number) + ":" + base + ":" +
                    head + ":" + authority_digest)
     summary = "BLOCKED authority receipt:\\n" + json.dumps(receipt, sort_keys=True, indent=2)
+    query = urllib.parse.urlencode({
+        "check_name": CONTEXT, "app_id": APP_ID, "per_page": 100
+    })
+    existing = api(token, PREFIX + "/commits/" + head + "/check-runs?" + query)
+    require(existing["total_count"] <= 100, "ambiguous existing qualification check history")
+    matches = [item for item in existing["check_runs"]
+               if item.get("name") == CONTEXT and item.get("app", {}).get("id") == APP_ID and
+               item.get("external_id") == external_id]
+    require(len(matches) <= 1, "duplicate blocked checks exist for identical authority")
+    if matches:
+        check = matches[0]
+        require(check.get("status") == "completed" and
+                check.get("conclusion") == "action_required" and
+                check.get("output", {}).get("summary") == summary,
+                "conflicting blocked check exists for identical authority")
+        print("Reused BLOCKED check " + str(check["id"]))
+        return
     check = api(token, PREFIX + "/check-runs", "POST",
                 {"name": CONTEXT, "head_sha": head, "status": "completed",
                  "conclusion": "action_required", "external_id": external_id,
