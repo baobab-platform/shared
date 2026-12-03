@@ -784,7 +784,8 @@ def evaluate(token, root, number, base, head):
 
     experience = []
     if route["provider_qualification"] == "CANDIDATE_NOT_APPLICABLE":
-        exp_run, exp_jobs = jobs_for(token, number, base, head, "experience-foundations.yml")
+        exp_run, exp_jobs = jobs_for(
+            token, number, base, head, head_ref, "experience-foundations.yml")
         evidence["workflow_runs"]["experience-foundations.yml"] = workflow_receipt(exp_run, base, head)
         evidence["jobs"]["experience-foundations.yml"] = {}
         if exp_run["head_sha"] != evidence["qualification_check_sha"]:
