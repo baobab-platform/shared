@@ -185,7 +185,7 @@ def validate_release_approval(environment, pull, reviews, record, root):
             "release approver is not a unique configured reviewer")
     approver_id = configured[0]["id"]
 
-    require(pull.get("merged") is True and pull.get("base", {}).get("ref") == "main" and
+    require(pull.get("merged_at") is not None and pull.get("base", {}).get("ref") == "main" and
             pull.get("base", {}).get("repo", {}).get("id") == REPO_ID and
             pull.get("head", {}).get("repo", {}).get("id") == REPO_ID and
             pull.get("head", {}).get("sha") == record["evaluator_commit"],
