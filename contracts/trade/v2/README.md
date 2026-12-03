@@ -417,16 +417,25 @@ redeemed for another operation. The exact transport/producer authentication
 mechanism remains an IAM/CP owner decision; this proposal does not select or
 activate one.
 
-### Owner acceptance and inspected source pins
+### Accountable owners, acceptance and inspected source pins
+
+**Platform Owner — @sknabusiu** is accountable for platform-wide architectural
+direction, acceptance within Shared's contract authority, and sequencing and
+tracking the dependent owner decisions and delivery increments. **Shared is an
+accountable owner** for the canonical purchase-approval operation boundary,
+wire contract, digest profile, versioning, compatibility and security invariants.
 
 No cross-repository owner acceptance for this complete purchase-approval
-handoff is recorded by this Shared proposal. The following owners must approve
-the exact Shared schema revision and their exact source commit in their own
-repository's review/decision record:
+handoff is recorded by this Shared proposal. Each integration owner must
+record its decision against the exact Shared schema revision and its exact
+source commit in the owning repository's review or decision record. Shared
+or Platform Owner acceptance within Shared's authority does not supply those
+decisions on the other owners' behalf.
 
-| Owner | Required acceptance |
+| Accountable owner | Required acceptance |
 | --- | --- |
-| Shared | Digest profile, wire schema, closed field sets, compatibility and golden vectors |
+| **Platform Owner — @sknabusiu** | Platform architecture decision within Shared's authority; sequencing and tracking of the dependent owner decisions and increments |
+| **Shared — contract authority** | Operation boundary, digest profile, wire schema, closed field sets, versioning, compatibility, security invariants and golden vectors |
 | Trade | Authoritative PurchaseApproval lifecycle, source reconstruction, policy and valuation rechecks, scoped idempotency, unique proof fence and one-transaction PostgreSQL outcome |
 | IAM | Operation-specific A3 challenge/proof handoff, producer identity, 32-byte nonce/90-second challenge, 30-second proof, exact session/operation/attempt binding, one-use proof reference and revocation |
 | CP | Current canonical Principal, Tenant, buyer Organisation/membership, seller LegalEntity/binding, Market and decision-reference resolution |
