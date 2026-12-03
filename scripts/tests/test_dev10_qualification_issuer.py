@@ -282,16 +282,16 @@ class TerminalEvidenceTests(unittest.TestCase):
         run = self.make_run()
         self.assertNotEqual(run["head_sha"], run["pull_requests"][0]["head"]["sha"])
         self.assertTrue(issuer.run_bound(
-            run, 501, "a" * 40, "b" * 40, ".github/workflows/ci.yml"))
+            run, 501, "a" * 40, "b" * 40, "feature", ".github/workflows/ci.yml"))
         self.assertFalse(issuer.run_bound(
-            run, 502, "a" * 40, "b" * 40, ".github/workflows/ci.yml"))
+            run, 502, "a" * 40, "b" * 40, "feature", ".github/workflows/ci.yml"))
         self.assertFalse(issuer.run_bound(
-            run, 501, "d" * 40, "b" * 40, ".github/workflows/ci.yml"))
+            run, 501, "d" * 40, "b" * 40, "feature", ".github/workflows/ci.yml"))
         self.assertFalse(issuer.run_bound(
-            run, 501, "a" * 40, "d" * 40, ".github/workflows/ci.yml"))
+            run, 501, "a" * 40, "d" * 40, "feature", ".github/workflows/ci.yml"))
         fork = dict(run, head_repository={"id": 999})
         self.assertFalse(issuer.run_bound(
-            fork, 501, "a" * 40, "b" * 40, ".github/workflows/ci.yml"))
+            fork, 501, "a" * 40, "b" * 40, "feature", ".github/workflows/ci.yml"))
         self.assertFalse(issuer.run_bound(
             run, 501, "a" * 40, "b" * 40, ".github/workflows/other.yml"))
 
