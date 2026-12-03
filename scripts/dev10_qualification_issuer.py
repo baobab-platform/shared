@@ -357,13 +357,18 @@ def decide(route, engineering, source, experience, acquisition_blocked):
 def approved_files(root):
     """All issuer inputs plus every workflow and local action definition."""
     paths = set(FILES)
-    for directory in (root / ".github" / "workflows", root / ".github" / "actions"):
+    directories = (
+        root / ".github" / "workflows",
+        root / ".github" / "actions",
+        root / ".github" / "foundation-tests",
+        root / ".baobab",
+    )
+    for directory in directories:
         if directory.is_dir():
             paths.update(
                 item.relative_to(root).as_posix()
                 for item in directory.rglob("*")
-                if (item.is_file() or item.is_symlink()) and
-                item.suffix in (".yml", ".yaml")
+                if item.is_file() or item.is_symlink()
             )
     return tuple(sorted(paths))
 
@@ -372,8 +377,8 @@ def changed_protected_inputs(paths):
     """Return issuer inputs and all workflow/action definitions changed by a PR."""
     return sorted(
         path for path in set(paths)
-        if path in FILES or path.startswith(".github/workflows/") or
-        path.startswith(".github/actions/")
+        if path in FILES or path.startswith((".github/workflows/", ".github/actions/",
+                                                  ".github/foundation-tests/", ".baobab/"))
     )
 
 
