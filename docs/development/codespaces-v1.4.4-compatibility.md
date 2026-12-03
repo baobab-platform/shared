@@ -1,7 +1,8 @@
 # Shared Codespaces v1.4.4 frontend compatibility baseline
 
-**Status:** temporary developer-continuity baseline; not hosted-Codespaces,
-fleet or production qualification.
+**Status:** proposed temporary compatibility fallback. Exact image runtime and
+supply-chain qualification remain blocked; this is not a hosted-Codespaces,
+fleet or production baseline acceptance.
 
 **Exact image:**
 
@@ -27,31 +28,34 @@ The version change is intentionally limited to the Shared frontend profile.
 It does not change the normative profile catalogue, Node/pnpm project pins,
 other repository profiles, or any DEV-10/14/15 qualification gate.
 
-## Compatibility matrix and exact-image assertions
+## Compatibility matrix and evidence status
 
-| Requirement | Shared declaration/source | Exact-image CI assertion |
+| Requirement | Shared declaration/source | Evidence in this PR |
 | --- | --- | --- |
-| Image identity | v1.4.4 frontend tag plus immutable digest above | Pull exact digest; inspect manifest and run container |
-| Node | `.node-version = 24.21.0`; `engines.node >=24` | `node --version == v24.21.0`; bootstrap enforces the repository pin |
-| Corepack/pnpm | `packageManager = pnpm@11.24.0` | `corepack pnpm --version` and `pnpm --version` both equal `11.24.0` |
-| GitHub CLI | Profile capability `development.github_cli` | `gh` must exist and `gh --version` is recorded; Shared does not declare a separate exact gh version |
-| Turbo | Profile capability `frontend_tooling.turbo`; root devDependency `2.11.10` | Image `turbo` command must exist; after frozen bootstrap, `pnpm exec turbo --version` must equal `2.11.10` |
-| Prebuild | `updateContentCommand` runs the Codespaces Node tests | The same test suite runs inside the exact image without credentials |
-| Post-create | `baobab-verify --contract` | Exact image must execute the contract check against the mounted repository |
-| Dependency bootstrap | `scripts/codespaces/bootstrap.mjs` uses exact Node/pnpm and frozen lock | CI runs it without a token; workspace-local private packages must resolve locally |
-| Private package auth | User-level post-start npmrc uses an environment reference | No registry token is passed to the image-validation container or stored in repository/image config |
+| Image identity | v1.4.4 frontend tag plus immutable digest above | Registry manifest inspection and digest pull only; no image code is executed |
+| Node | `.node-version = 24.21.0`; `engines.node >=24` | Consumer requirement and historical source snapshot only; exact image Node binary is not verified |
+| Corepack/pnpm | `packageManager = pnpm@11.24.0` | Consumer requirement and historical source snapshot only; exact image Corepack/pnpm is not verified |
+| GitHub CLI | Profile capability `development.github_cli` | Required by the manifest; actual image command/version is not verified |
+| Turbo | Profile capability `frontend_tooling.turbo`; root devDependency `2.11.10` | Project dependency is pinned; actual image command/version is not verified |
+| Prebuild | `updateContentCommand` runs the Codespaces Node tests | Source tests run on the pinned GitHub-hosted Node 24.21.0 runner, not inside the image |
+| Post-create | `baobab-verify --contract` | Lifecycle declaration is source-tested; command presence/execution inside the image is not verified |
+| Dependency bootstrap | `scripts/codespaces/bootstrap.mjs` uses exact Node/pnpm and frozen lock | Source-level negative tests only; bootstrap has not been run inside this image |
+| Private package auth | User-level post-start npmrc uses an environment reference | Static configuration contains no token; user entitlement remains unqualified |
 
-The CI workflow is the compatibility evidence for the exact image contents.
-A registry manifest inspection alone proves only that the digest is
-retrievable. The compatibility job must fail if any required command is
-missing, any exact Node/pnpm version differs, the contract check fails, the
-frozen install fails, or the project Turbo version differs. It records the
-GitHub CLI and image Turbo versions without inventing a version constraint
-that Shared has not declared.
+The registry workflow pulls and inspects the exact immutable image reference.
+It does **not** execute the image. The exact Node/Corepack/pnpm/GitHub CLI/Turbo
+and lifecycle checks requested by review remain blocked until the image's
+publisher identity, source commit, workflow identity, provenance, SBOM and
+current vulnerability/secret-scan evidence can be independently verified
+under ADR-SHARED-047. Do not run an image with unverified trust evidence merely
+to obtain compatibility output.
 
-The CI container test does not establish a Codespaces service image pull,
-host integration, the user's private package entitlement, forwarded services,
-or the complete user-session lifecycle.
+A digest match proves content identity relative to the pin; it does not prove
+the publisher, source, builder, capabilities or security status. The source
+Node tests prove the consumer declaration and lifecycle configuration, not
+the image contents. This PR must not claim exact-image runtime compatibility
+until the trusted-image gate is satisfied and the actual tools/lifecycle are
+tested in a secret-free, isolated runner.
 
 ## Startup and credential boundary
 
@@ -84,14 +88,16 @@ or the complete user-session lifecycle.
 
 ## Exit and upgrade conditions
 
-This pin is not an open-ended downgrade. Revisit it at the next independently
-reviewed baobab-dev frontend release and before adopting any new Node/pnpm
-major/minor. A newer baseline may replace it only when all of the following
-are available:
+This proposed fallback is not an open-ended downgrade and is not approved
+for hosted use until the v1.4.4 image itself has current trusted provenance and
+security evidence. Revisit it at the next independently reviewed baobab-dev
+frontend release and before adopting any new Node/pnpm major/minor. A newer
+baseline may replace it only when all of the following are available:
 
 1. Exact provider source, capabilities and lock inventory for the image;
-2. Immutable image digest, trusted provenance/signature and applicable
-   vulnerability/secret-scan evidence;
+2. Trusted publisher identity, expected workflow/builder identity, immutable
+   provenance, SBOM and current inventory-specific vulnerability/secret-scan
+   evidence with valid freshness/revocation status;
 3. The same exact-image Node/Corepack/pnpm/GitHub CLI/Turbo and contract
    lifecycle checks passing;
 4. Consumer lockfile/runtime compatibility evidence;
