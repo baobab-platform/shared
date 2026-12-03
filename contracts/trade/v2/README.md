@@ -279,8 +279,8 @@ The exact domains are:
 
 The input objects are closed and versioned:
 
-**PurchaseFactsV1** (transaction digest) contains the profile, approval ID
-and revision, Tenant, seller LegalEntity, canonical and buyer Organisation,
+**PurchaseFactsV1** (transaction digest) contains the profile, Tenant, seller
+LegalEntity, canonical and buyer Organisation,
 Market, purchase kind/ID/version, currency code and minor-unit scale,
 Incoterm and commercial-terms revision, ordered line identities/positions,
 product and variant identities, quantities, unit prices, line discounts and
