@@ -221,18 +221,34 @@ def source_acquisition_blocked(job):
 
 
 def decide(route, engineering, source, experience, acquisition_blocked):
+    """Return a GitHub conclusion while preserving FAIL versus BLOCKED semantics."""
     require(route in ("REQUIRED", "CANDIDATE_NOT_APPLICABLE"), "unknown applicability")
+
+    # A completed negative engineering result is FAIL. Missing or non-terminal
+    # engineering evidence is BLOCKED and must never be represented as success.
+    if any(value == "failure" for value in engineering):
+        return "failure", "Mandatory repository engineering evidence failed"
     if not engineering or any(value != "success" for value in engineering):
-        return "failure", "Mandatory engineering evidence failed or missing"
+        return "action_required", "BLOCKED: mandatory engineering evidence missing or incomplete"
+
     if route == "CANDIDATE_NOT_APPLICABLE":
+        if any(value == "failure" for value in experience):
+            return "failure", "Applicable Experience checks failed"
         if len(experience) != 2 or any(value != "success" for value in experience):
-            return "failure", "Applicable Experience checks failed or missing"
-        if source == "success" or acquisition_blocked:
+            return "action_required", "BLOCKED: applicable Experience evidence missing or incomplete"
+        if source == "success" or (source == "failure" and acquisition_blocked):
             return "success", "Provider not applicable to reviewed chart-only scope"
-        return "failure", "Unexpected provider failure; no exemption"
+        if source == "failure":
+            return "failure", "Unexpected provider validation failure; no exemption"
+        return "action_required", "BLOCKED: provider evidence state is missing or incomplete"
+
     if source == "success":
         return "success", "Required source matrix and engineering evidence passed"
-    return "failure", "Required source evidence incomplete or failed"
+    if source == "failure" and acquisition_blocked:
+        return "action_required", "BLOCKED: required provider evidence could not be acquired"
+    if source == "failure":
+        return "failure", "Required provider source validation failed"
+    return "action_required", "BLOCKED: required provider evidence is missing or incomplete"
 
 
 def evaluate(token, root, number, base, head):
