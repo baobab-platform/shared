@@ -89,12 +89,13 @@ def read_authority(root, raw, now):
     require(timestamp(record["effective_at"]) <= now < timestamp(record["expires_at"]),
             "authority not effective or expired")
     sha(record["evaluator_commit"])
-    require(isinstance(record["sha256"], dict) and set(record["sha256"]) == set(FILES),
+    approved_paths = approved_files(root)
+    require(isinstance(record["sha256"], dict) and set(record["sha256"]) == set(approved_paths),
             "incomplete approved bundle")
     require(all(isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value)
                 for value in record["sha256"].values()),
             "invalid approved bundle digest")
-    for name in FILES:
+    for name in approved_paths:
         data = (root / name).read_bytes()
         require(hashlib.sha256(data).hexdigest() == record["sha256"][name],
                 "approval digest mismatch: " + name)
@@ -343,9 +344,26 @@ def decide(route, engineering, source, experience, acquisition_blocked):
     return "action_required", "BLOCKED: required provider evidence is missing or incomplete"
 
 
+def approved_files(root):
+    """All issuer inputs plus every workflow and local action definition."""
+    paths = set(FILES)
+    for directory in (root / ".github" / "workflows", root / ".github" / "actions"):
+        if directory.is_dir():
+            paths.update(
+                item.relative_to(root).as_posix()
+                for item in directory.rglob("*")
+                if item.is_file() and item.suffix in (".yml", ".yaml")
+            )
+    return tuple(sorted(paths))
+
+
 def changed_protected_inputs(paths):
-    """Return protected evaluator, workflow and test inputs changed by a PR."""
-    return sorted(set(paths).intersection(FILES))
+    """Return issuer inputs and all workflow/action definitions changed by a PR."""
+    return sorted(
+        path for path in set(paths)
+        if path in FILES or path.startswith(".github/workflows/") or
+        path.startswith(".github/actions/")
+    )
 
 
 def evaluate(token, root, number, base, head):
