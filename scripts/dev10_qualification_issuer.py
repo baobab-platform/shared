@@ -160,6 +160,10 @@ def validate_release_approval(environment, approvals, record):
     """Bind authority to a configured, independent reviewer approval of this run."""
     require(environment.get("name") == APPROVAL_ENVIRONMENT,
             "unexpected approval environment")
+    branch_policy = environment.get("deployment_branch_policy") or {}
+    require(branch_policy.get("protected_branches") is True and
+            branch_policy.get("custom_branch_policies") is False,
+            "release environment must be restricted to protected branches")
     required = [rule for rule in environment.get("protection_rules", [])
                 if rule.get("type") == "required_reviewers"]
     require(len(required) == 1, "exactly one required-reviewer rule is required")
