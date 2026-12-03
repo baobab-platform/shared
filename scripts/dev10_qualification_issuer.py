@@ -712,20 +712,68 @@ def publish_blocked(token, pr_number, base, head, authority_raw, error):
     print("Published BLOCKED check " + str(check["id"]))
 
 
+def issue_for_pr(token, root, pr_number, base, head, authority_raw, record, approval):
+    """Evaluate and publish one current PR, rechecking all authority before publication."""
+    if os.environ["GITHUB_SHA"] != base:
+        publish_blocked(token, pr_number, base, head, authority_raw,
+                        ValueError("PR base is not the current protected main SHA"))
+        return
+    try:
+        bound_pr(token, pr_number, base, head)
+        conclusion, reason, route, evidence = evaluate(
+            token, root, pr_number, base, head)
+    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError,
+            urllib.error.URLError) as error:
+        publish_blocked(token, pr_number, base, head, authority_raw, error)
+        return
+
+    receipt = {
+        "repository_id": REPO_ID, "pr": pr_number, "base_sha": base, "head_sha": head,
+        "issuer_app_id": APP_ID, "installation_id": INSTALLATION_ID,
+        "authority_sha256": hashlib.sha256(authority_raw.encode()).hexdigest(),
+        "approval_reference": record["approval_reference"],
+        "release_approval": approval, "custodian": record["custodian"],
+        "revocation_source": record["revocation_source"],
+        "authority_effective_at": record["effective_at"],
+        "authority_expires_at": record["expires_at"],
+        "evaluator_commit": record["evaluator_commit"],
+        "evaluator_sha256": record["sha256"]["scripts/dev10_qualification_issuer.py"],
+        "policy": routing.POLICY,
+        "policy_sha256": record["sha256"]["scripts/dev10_gate_routing.py"],
+        "decision": ("PASS" if conclusion == "success" else
+                     "FAIL" if conclusion == "failure" else "BLOCKED"),
+        "check_conclusion": conclusion, "reason": reason,
+        "routing": route, "evidence": evidence
+    }
+    try:
+        bound_pr(token, pr_number, base, head)
+        current_record = read_authority(
+            root, authority_raw, dt.datetime.now(dt.timezone.utc))
+        current_approval = verify_release_approval(token, current_record, root)
+    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError,
+            urllib.error.URLError) as error:
+        publish_blocked(token, pr_number, base, head, authority_raw, error)
+        return
+    receipt["release_approval"] = current_approval
+    receipt["authority_sha256"] = hashlib.sha256(authority_raw.encode()).hexdigest()
+    check = upsert_qualification_check(
+        token, pr_number, base, head, conclusion, reason, receipt)
+    print("Published qualification check " + str(check["id"]) + ": " + conclusion)
+
+
 def sweep_open_prs(token, root, authority_raw, pre_error=None):
-    """Revoke prior successful receipts when the independent authority is no longer valid."""
-    if pre_error is None:
+    """Reconcile every open same-repository PR and revoke stale exact-head receipts."""
+    record = approval = None
+    failure = pre_error
+    if failure is None:
         try:
             record = read_authority(root, authority_raw, dt.datetime.now(dt.timezone.utc))
-            verify_release_approval(token, record, root)
-            return 0
+            approval = verify_release_approval(token, record, root)
         except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError,
                 urllib.error.URLError) as error:
             failure = error
-    else:
-        failure = pre_error
 
-    blocked = 0
+    processed = 0
     for page in range(1, 11):
         pulls = api(token, PREFIX + "/pulls?state=open&per_page=100&page=" + str(page))
         for pr in pulls:
@@ -733,30 +781,23 @@ def sweep_open_prs(token, root, authority_raw, pre_error=None):
                     pr.get("base", {}).get("repo", {}).get("id") != REPO_ID or
                     pr.get("head", {}).get("repo", {}).get("id") != REPO_ID):
                 continue
-            head = pr.get("head", {}).get("sha")
-            if not isinstance(head, str) or not re.fullmatch(r"[0-9a-f]{40}", head):
-                continue
-            query = urllib.parse.urlencode({
-                "check_name": CONTEXT, "app_id": APP_ID, "per_page": 100
-            })
-            checks = api(token, PREFIX + "/commits/" + head + "/check-runs?" + query)
-            require(checks["total_count"] <= 100,
-                    "ambiguous check history during authority sweep")
-            if not any(item.get("name") == CONTEXT and
-                       item.get("app", {}).get("id") == APP_ID and
-                       item.get("head_sha") == head for item in checks["check_runs"]):
-                continue
             try:
-                publish_blocked(token, pr["number"], pr["base"]["sha"], head,
-                                authority_raw, failure)
-                blocked += 1
+                number = pr["number"]
+                base = sha(pr["base"]["sha"])
+                head = sha(pr["head"]["sha"])
+                if failure is not None:
+                    publish_blocked(token, number, base, head, authority_raw, failure)
+                else:
+                    issue_for_pr(token, root, number, base, head,
+                                 authority_raw, record, approval)
+                processed += 1
             except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError,
                     urllib.error.URLError):
-                # A concurrent close, force-push or base update is re-evaluated
-                # by the next exact workflow_run event; do not use stale refs.
+                # A concurrent close or force-push is picked up on the next sweep/event.
                 continue
         if len(pulls) < 100:
-            return 1 if blocked else 0
+            print("Reconciled " + str(processed) + " open PRs")
+            return 0
     raise ValueError("open PR sweep exceeded the bounded 1000-PR safety limit")
 
 
