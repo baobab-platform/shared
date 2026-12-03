@@ -90,9 +90,9 @@ class SweepTests(unittest.TestCase):
 
     def test_valid_authority_sweep_reconciles_current_open_prs(self):
         from unittest.mock import patch
-        with patch.object(issuer, "read_authority", return_value={"authority": True}), \\
-             patch.object(issuer, "verify_release_approval", return_value={"approved": True}), \\
-             patch.object(issuer, "api", return_value=[self.pr]), \\
+        with patch.object(issuer, "read_authority", return_value={"authority": True}), \
+             patch.object(issuer, "verify_release_approval", return_value={"approved": True}), \
+             patch.object(issuer, "api", return_value=[self.pr]), \
              patch.object(issuer, "issue_for_pr") as issue:
             self.assertEqual(issuer.sweep_open_prs("token", Path("."), "record"), 0)
         issue.assert_called_once_with(
@@ -101,8 +101,8 @@ class SweepTests(unittest.TestCase):
 
     def test_revoked_authority_replaces_existing_results_with_blocked(self):
         from unittest.mock import patch
-        with patch.object(issuer, "read_authority", side_effect=ValueError("revoked")), \\
-             patch.object(issuer, "api", return_value=[self.pr]), \\
+        with patch.object(issuer, "read_authority", side_effect=ValueError("revoked")), \
+             patch.object(issuer, "api", return_value=[self.pr]), \
              patch.object(issuer, "publish_blocked") as blocked:
             self.assertEqual(issuer.sweep_open_prs("token", Path("."), "record"), 0)
         blocked.assert_called_once()
@@ -115,18 +115,18 @@ class SweepTests(unittest.TestCase):
             "base": {"ref": "main", "sha": "a" * 40, "repo": {"id": issuer.REPO_ID}},
             "head": {"sha": "b" * 40, "repo": {"id": 999}}
         }
-        with patch.object(issuer, "read_authority", return_value={"authority": True}), \\
-             patch.object(issuer, "verify_release_approval", return_value={"approved": True}), \\
-             patch.object(issuer, "api", return_value=[fork]), \\
+        with patch.object(issuer, "read_authority", return_value={"authority": True}), \
+             patch.object(issuer, "verify_release_approval", return_value={"approved": True}), \
+             patch.object(issuer, "api", return_value=[fork]), \
              patch.object(issuer, "issue_for_pr") as issue:
             self.assertEqual(issuer.sweep_open_prs("token", Path("."), "record"), 0)
         issue.assert_not_called()
 
     def test_stale_base_is_blocked_before_evaluation(self):
         from unittest.mock import patch
-        with patch.dict(issuer.os.environ, {"GITHUB_SHA": "c" * 40}), \\
-             patch.object(issuer, "publish_blocked") as blocked, \\
-             patch.object(issuer, "bound_pr") as bound, \\
+        with patch.dict(issuer.os.environ, {"GITHUB_SHA": "c" * 40}), \
+             patch.object(issuer, "publish_blocked") as blocked, \
+             patch.object(issuer, "bound_pr") as bound, \
              patch.object(issuer, "evaluate") as evaluate:
             issuer.issue_for_pr("token", Path("."), 501, "a" * 40, "b" * 40,
                                 "record", {}, {})
