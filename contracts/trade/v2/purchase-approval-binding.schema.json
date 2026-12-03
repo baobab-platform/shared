@@ -7,6 +7,7 @@
   "additionalProperties": false,
   "required": [
     "operation",
+    "iam_assurance_operation",
     "intended_decision",
     "digest_profile",
     "attempt_id",
@@ -116,7 +117,7 @@
     },
     "authentication_binding": {
       "$ref": "#/$defs/digest",
-      "description": "Domain-separated digest over IAM issuer, subject, provider session binding, confidential BFF session binding, operation, attempt/idempotency identities, challenge identity/nonce digest/lifetime, one-use proof identity/lifetime, transaction_digest and authority_digest. The raw session IDs and proof never appear here."
+      "description": "Domain-separated digest over IAM issuer and subject, provider-session binding, confidential BFF-session binding, both the IAM assurance operation and Trade operation, attempt/idempotency identities, challenge identity/nonce digest/lifetime, one-use proof identity/lifetime, valuation ID/digest/amount/currency/scale, transaction_digest and authority_digest. Raw session IDs, assertion bytes and bearer credentials never appear here."
     },
     "approver_principal_id": {
       "$ref": "#/$defs/uuid"
@@ -253,6 +254,10 @@
     "authority_digest": {
       "$ref": "#/$defs/digest",
       "description": "BAOBAB_TRADE_PURCHASE_APPROVAL_V1 digest of current Principal, tenant, buyer Organisation/membership revision, seller LegalEntity/binding revision, Market, CP context/decision, approver role revision, Trade approval policy revision and step-up rule."
+    },
+    "iam_assurance_operation": {
+      "const": "HIGH_VALUE_APPROVAL",
+      "description": "IAM-N06 assurance operation mapped to the Trade operation. The mapping is explicit and must be approved by IAM and Trade."
     }
   },
   "$defs": {
