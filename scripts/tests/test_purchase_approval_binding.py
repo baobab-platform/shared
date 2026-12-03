@@ -259,7 +259,10 @@ def valuation_reconciles(valuation, purchase_facts):
             if identity in actual:
                 return False
             actual[identity] = component["amount_minor"]
-        return actual == expected
+        return (
+            actual == expected
+            and sum(actual.values()) == valuation["buyer_commitment_amount_minor"]
+        )
     except (KeyError, TypeError, InvalidOperation, ValueError):
         return False
 
@@ -573,6 +576,13 @@ class PurchaseApprovalBindingTests(unittest.TestCase):
         changed_reference["valuation_digest"] = valuation_digest(changed_reference)
         self.assertFalse(valuation_reconciles(changed_reference, TRANSACTION))
         self.assertFalse(coherent(BINDING, changed_reference, TRANSACTION, checked_at=CHECKED_AT))
+
+    def test_valuation_total_equals_the_reconciled_component_sum(self):
+        changed = copy.deepcopy(VALUATION)
+        changed["buyer_commitment_amount_minor"] += 1
+        changed["valuation_digest"] = valuation_digest(changed)
+        self.assertFalse(valuation_reconciles(changed, TRANSACTION))
+        self.assertFalse(coherent(BINDING, changed, TRANSACTION, checked_at=CHECKED_AT))
 
     def test_valuation_crosswalk_handles_exact_fractional_minor_units_and_rejects_rounding(self):
         purchase = copy.deepcopy(TRANSACTION)
