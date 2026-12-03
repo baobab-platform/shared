@@ -80,6 +80,53 @@ class ProviderOutageTests(unittest.TestCase):
             self.assertIsNone(issuer.source_acquisition_blocked("token", self.root, self.job))
 
 
+class TerminalEvidenceTests(unittest.TestCase):
+    def test_jobs_for_rejects_nonterminal_workflow_conclusion(self):
+        from unittest.mock import patch
+        head = "b" * 40
+        run = {"id": 1, "created_at": "2026-12-03T05:00:00Z",
+               "status": "completed", "conclusion": "cancelled", "run_attempt": 1}
+        listing = {"total_count": 1, "workflow_runs": [run]}
+        with patch.object(issuer, "api", return_value=listing), \\
+             patch.object(issuer, "run_bound", return_value=True):
+            with self.assertRaises(ValueError):
+                issuer.jobs_for("token", 501, "a" * 40, head, "ci.yml")
+
+    def test_jobs_for_preserves_terminal_run_and_job_evidence(self):
+        from unittest.mock import patch
+        head = "b" * 40
+        run = {"id": 1, "created_at": "2026-12-03T05:00:00Z",
+               "status": "completed", "conclusion": "success", "run_attempt": 1}
+        workflow_listing = {"total_count": 1, "workflow_runs": [run]}
+        job = {"id": 2, "name": "Canonical CI / Result", "run_id": 1,
+               "head_sha": head, "status": "completed", "run_attempt": 1,
+               "conclusion": "success"}
+        jobs_listing = {"total_count": 1, "jobs": [job]}
+        with patch.object(issuer, "api", side_effect=[workflow_listing, jobs_listing]), \\
+             patch.object(issuer, "run_bound", return_value=True):
+            actual_run, jobs = issuer.jobs_for("token", 501, "a" * 40, head, "ci.yml")
+        self.assertEqual(actual_run["conclusion"], "success")
+        self.assertEqual(jobs["Canonical CI / Result"]["conclusion"], "success")
+        self.assertEqual(issuer.workflow_receipt(actual_run)["run_id"], 1)
+        self.assertEqual(issuer.workflow_receipt(actual_run)["conclusion"], "success")
+
+    def test_checked_job_binds_check_run_id_and_conclusion(self):
+        from unittest.mock import patch
+        head = "b" * 40
+        job = {"id": 2, "name": "Canonical CI / Result", "conclusion": "success"}
+        check = {"id": 2, "app": {"id": issuer.ACTIONS_ID}, "name": job["name"],
+                 "head_sha": head, "status": "completed", "conclusion": "success"}
+        with patch.object(issuer, "api", return_value=check):
+            result = issuer.checked_job("token", {job["name"]: job}, job["name"], head)
+        self.assertEqual(result["check_run_id"], 2)
+        self.assertEqual(result["check_conclusion"], "success")
+
+        check["conclusion"] = "failure"
+        with patch.object(issuer, "api", return_value=check):
+            with self.assertRaises(ValueError):
+                issuer.checked_job("token", {job["name"]: job}, job["name"], head)
+
+
 class SweepTests(unittest.TestCase):
     def setUp(self):
         self.pr = {
