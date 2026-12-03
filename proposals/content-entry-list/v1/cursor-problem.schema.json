@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Draft content listing continuation problem",
+  "allOf": [
+    { "$ref": "https://contracts.baobab-platform.com/errors/v1/problem-details.schema.json" }
+  ],
+  "properties": {
+    "retryable": { "const": false },
+    "detail": false,
+    "instance": false,
+    "errors": false
+  },
+  "oneOf": [
+    { "$ref": "#/$defs/invalid" },
+    { "$ref": "#/$defs/snapshotUnavailable" },
+    { "$ref": "#/$defs/expired" }
+  ],
+  "$defs": {
+    "invalid": {
+      "properties": {
+        "status": { "const": 400 },
+        "code": { "const": "INVALID_CURSOR" },
+        "type": { "const": "https://docs.baobab-platform.com/problems/invalid-cursor" },
+        "title": { "const": "Invalid cursor" }
+      }
+    },
+    "snapshotUnavailable": {
+      "properties": {
+        "status": { "const": 409 },
+        "code": { "const": "CURSOR_SNAPSHOT_UNAVAILABLE" },
+        "type": { "const": "https://docs.baobab-platform.com/problems/cursor-snapshot-unavailable" },
+        "title": { "const": "Cursor snapshot unavailable" }
+      }
+    },
+    "expired": {
+      "properties": {
+        "status": { "const": 410 },
+        "code": { "const": "CURSOR_EXPIRED" },
+        "type": { "const": "https://docs.baobab-platform.com/problems/cursor-expired" },
+        "title": { "const": "Cursor expired" }
+      }
+    }
+  }
+}

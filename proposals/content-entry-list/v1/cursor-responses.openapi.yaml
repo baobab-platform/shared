@@ -1,0 +1,41 @@
+openapi: 3.1.0
+info:
+  title: Draft content listing continuation responses
+  version: 0.1.0
+paths: {}
+components:
+  headers:
+    CursorCacheControl:
+      required: true
+      schema: { const: no-store }
+  responses:
+    InvalidCursor:
+      description: HTTP 400 — invalid, tampered or mismatched cursor
+      headers:
+        Cache-Control: { $ref: "#/components/headers/CursorCacheControl" }
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - { $ref: ./cursor-problem.schema.json }
+              - { $ref: ./cursor-problem.schema.json#/$defs/invalid }
+    CursorSnapshotUnavailable:
+      description: HTTP 409 — the original snapshot cannot be served under current policy
+      headers:
+        Cache-Control: { $ref: "#/components/headers/CursorCacheControl" }
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - { $ref: ./cursor-problem.schema.json }
+              - { $ref: ./cursor-problem.schema.json#/$defs/snapshotUnavailable }
+    CursorExpired:
+      description: HTTP 410 — the cursor's validity window ended
+      headers:
+        Cache-Control: { $ref: "#/components/headers/CursorCacheControl" }
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - { $ref: ./cursor-problem.schema.json }
+              - { $ref: ./cursor-problem.schema.json#/$defs/expired }
