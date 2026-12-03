@@ -175,13 +175,20 @@ def validate_release_approval(environment, approvals, record):
         if (approval.get("state") == "approved" and
                 user.get("id") == approver_id and
                 user.get("login") == record["approver"] and
-                any(item.get("name") == APPROVAL_ENVIRONMENT for item in environments)):
+                any(item.get("id") == environment.get("id") and
+                    item.get("name") == APPROVAL_ENVIRONMENT for item in environments)):
             matches.append(approval)
     require(len(matches) == 1,
             "the configured independent release approver has not approved this run")
+    approved_environment = next(
+        item for item in matches[0]["environments"]
+        if item.get("id") == environment.get("id") and
+        item.get("name") == APPROVAL_ENVIRONMENT)
     return {"approver": record["approver"], "approver_id": approver_id,
-            "approval_id": matches[0].get("id"),
-            "environment": APPROVAL_ENVIRONMENT}
+            "approval_comment": matches[0].get("comment", ""),
+            "environment": APPROVAL_ENVIRONMENT,
+            "environment_id": environment["id"],
+            "approved_at": approved_environment.get("updated_at")}
 
 
 def verify_release_approval(token, record):
