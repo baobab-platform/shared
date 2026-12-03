@@ -199,6 +199,11 @@ def validate_release_approval(environment, pull, reviews, record, root):
             "approval review is missing or review history is ambiguous")
     review = matches[0]
     user = review.get("user", {})
+    approver_reviews = [item for item in reviews
+                        if item.get("user", {}).get("id") == approver_id]
+    require(approver_reviews and
+            max(approver_reviews, key=lambda item: item.get("submitted_at", ""))["id"] == review_id,
+            "release approval was superseded or revoked by a later reviewer decision")
     policy_digest = record["sha256"]["scripts/dev10_gate_routing.py"]
     body_lines = set((review.get("body") or "").splitlines())
     require(review.get("state") == "APPROVED" and
