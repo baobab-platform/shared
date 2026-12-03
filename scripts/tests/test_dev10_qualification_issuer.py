@@ -182,6 +182,9 @@ class DecisionTests(unittest.TestCase):
             self.assertEqual(issuer.decide(route, ["success"] * 5, "failure", outcome, True)[0],
                              "action_required")
 
+        self.assertEqual(issuer.decide(route, ["success"] * 5, "skipped",
+                                       ["success"] * 2, False)[0], "success")
+
     def test_engineering_failure_and_incomplete(self):
         for route in ("REQUIRED", "CANDIDATE_NOT_APPLICABLE"):
             self.assertEqual(issuer.decide(route, ["success", "failure"], "success",
