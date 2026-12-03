@@ -1,5 +1,5 @@
 name: DEV-10 protected qualification issuer
-run-name: DEV-10 qualification PR ${{ inputs.pr }} base ${{ inputs.base }} head ${{ inputs.head }}
+run-name: DEV-10 qualification PR ${{ inputs.pr || github.event.workflow_run.pull_requests[0].number || 'unknown' }} base ${{ inputs.base || github.event.workflow_run.pull_requests[0].base.sha || 'unknown' }} head ${{ inputs.head || github.event.workflow_run.head_sha || 'unknown' }}
 on:
   workflow_dispatch:
     inputs:
@@ -15,14 +15,21 @@ on:
         description: Exact PR head SHA
         type: string
         required: true
+  workflow_run:
+    workflows:
+      - Foundation Repository Gates
+      - CI
+      - DEV-10 environment and private consumer
+      - Experience Foundations
+    types: [completed]
 permissions:
   contents: read
 concurrency:
-  group: dev10-issuer-${{ inputs.pr }}
+  group: dev10-issuer-${{ inputs.pr || github.event.workflow_run.pull_requests[0].number || github.run_id }}
   cancel-in-progress: false
 jobs:
   issue:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.pull_requests[0].number != null))
     name: Protected issuer execution
     runs-on: ubuntu-26.04
     timeout-minutes: 10
@@ -34,9 +41,9 @@ jobs:
           persist-credentials: false
       - name: Verify approval, evaluate exact PR and issue check
         env:
-          PR_NUMBER: ${{ inputs.pr }}
-          BASE_SHA: ${{ inputs.base }}
-          HEAD_SHA: ${{ inputs.head }}
+          PR_NUMBER: ${{ inputs.pr || github.event.workflow_run.pull_requests[0].number }}
+          BASE_SHA: ${{ inputs.base || github.event.workflow_run.pull_requests[0].base.sha }}
+          HEAD_SHA: ${{ inputs.head || github.event.workflow_run.head_sha }}
           DEV10_QUALIFICATION_APP_ID: ${{ vars.DEV10_QUALIFICATION_APP_ID }}
           DEV10_QUALIFICATION_INSTALLATION_ID: ${{ vars.DEV10_QUALIFICATION_INSTALLATION_ID }}
           DEV10_QUALIFICATION_AUTHORITY: ${{ vars.DEV10_QUALIFICATION_AUTHORITY }}
