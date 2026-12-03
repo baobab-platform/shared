@@ -157,6 +157,22 @@ class TokenLifecycleTests(unittest.TestCase):
         self.assertNotIn(("/installation/token", "DELETE"), calls)
 
 
+class WorkflowFailureContractTests(unittest.TestCase):
+    def test_only_provider_failure_or_skip_explains_dev10_workflow_failure(self):
+        self.assertTrue(issuer.dev10_workflow_failure_explained(
+            "success", "success", "success"))
+        self.assertTrue(issuer.dev10_workflow_failure_explained(
+            "failure", "failure", "failure"))
+        self.assertTrue(issuer.dev10_workflow_failure_explained(
+            "failure", "skipped", "failure"))
+        self.assertFalse(issuer.dev10_workflow_failure_explained(
+            "failure", "success", "failure"))
+        self.assertFalse(issuer.dev10_workflow_failure_explained(
+            "failure", "failure", "success"))
+        self.assertFalse(issuer.dev10_workflow_failure_explained(
+            "cancelled", "failure", "failure"))
+
+
 class CandidateAggregateTests(unittest.TestCase):
     def test_candidate_result_must_match_all_component_jobs(self):
         self.assertTrue(issuer.candidate_aggregate_consistent(
