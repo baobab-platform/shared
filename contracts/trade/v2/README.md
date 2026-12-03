@@ -203,7 +203,7 @@ The approver and initiator must be different canonical Principals.
 
 Trade reads the complete current obligation and currency from its governed
 commercial records. The applicable, versioned step-up rule determines whether
-that amount crosses the A3 threshold in the same currency. The Trade approval
+that amount crosses the A3 threshold in the same currency. `ABOVE` requires `amount_minor > threshold_minor`; `AT_OR_ABOVE` requires `amount_minor >= threshold_minor`, so equality qualifies only under the latter comparison. The Trade approval
 policy that triggers escalation and the approver's spending ceiling remain
 separate inputs. Zero or multiple applicable rules, an unavailable source,
 and an amount that fails the selected comparison are ineligible for this
