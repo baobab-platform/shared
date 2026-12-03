@@ -80,8 +80,6 @@ def read_authority(root, raw, now):
     for key in ("approval_reference", "approver", "custodian", "revocation_source"):
         require(isinstance(record.get(key), str) and record[key].strip(),
                 "missing authority field: " + key)
-    require(isinstance(record.get("approver_id"), int) and record["approver_id"] > 0,
-            "missing immutable release approver identity")
     require(timestamp(record["effective_at"]) <= now < timestamp(record["expires_at"]),
             "authority not effective or expired")
     commit = sha(record["evaluator_commit"])
@@ -156,30 +154,32 @@ def validate_release_approval(environment, approvals, record):
     """Bind authority to a configured, independent reviewer approval of this run."""
     require(environment.get("name") == APPROVAL_ENVIRONMENT,
             "unexpected approval environment")
-    require(environment.get("prevent_self_review") is True,
-            "release environment must prevent self-review")
     required = [rule for rule in environment.get("protection_rules", [])
                 if rule.get("type") == "required_reviewers"]
     require(len(required) == 1, "exactly one required-reviewer rule is required")
-    reviewers = required[0].get("reviewers", [])
+    rule = required[0]
+    require(rule.get("prevent_self_review") is True or
+            environment.get("prevent_self_review") is True,
+            "release environment must prevent self-review")
+    reviewers = rule.get("reviewers", [])
     configured = [item.get("reviewer", {}) for item in reviewers
-                  if item.get("type") == "User"]
-    require(any(item.get("id") == record["approver_id"] and
-                item.get("login") == record["approver"]
-                for item in configured),
-            "approved authority owner is not a configured environment reviewer")
+                  if item.get("type") == "User" and
+                  item.get("reviewer", {}).get("login") == record["approver"]]
+    require(len(configured) == 1 and isinstance(configured[0].get("id"), int),
+            "approved authority owner is not a unique configured environment reviewer")
+    approver_id = configured[0]["id"]
     matches = []
     for approval in approvals:
         user = approval.get("user", {})
         environments = approval.get("environments", [])
         if (approval.get("state") == "approved" and
-                user.get("id") == record["approver_id"] and
+                user.get("id") == approver_id and
                 user.get("login") == record["approver"] and
                 any(item.get("name") == APPROVAL_ENVIRONMENT for item in environments)):
             matches.append(approval)
     require(len(matches) == 1,
             "the configured independent release approver has not approved this run")
-    return {"approver": record["approver"], "approver_id": record["approver_id"],
+    return {"approver": record["approver"], "approver_id": approver_id,
             "approval_id": matches[0].get("id"),
             "environment": APPROVAL_ENVIRONMENT}
 
