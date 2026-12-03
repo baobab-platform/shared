@@ -9,9 +9,13 @@ import dev10_qualification_issuer as issuer
 
 class DecisionTests(unittest.TestCase):
     def test_required(self):
-        for result in ("failure", "cancelled", "skipped", "", "unknown"):
-            self.assertEqual(issuer.decide("REQUIRED", ["success"] * 5, result, [], True)[0],
-                             "failure")
+        self.assertEqual(issuer.decide("REQUIRED", ["success"] * 5, "failure", [], False)[0],
+                         "failure")
+        self.assertEqual(issuer.decide("REQUIRED", ["success"] * 5, "failure", [], True)[0],
+                         "action_required")
+        for result in ("cancelled", "skipped", "", "unknown"):
+            self.assertEqual(issuer.decide("REQUIRED", ["success"] * 5, result, [], False)[0],
+                             "action_required")
         self.assertEqual(issuer.decide("REQUIRED", ["success"] * 5, "success", [], False)[0],
                          "success")
 
@@ -21,9 +25,11 @@ class DecisionTests(unittest.TestCase):
                                        ["success"] * 2, True)[0], "success")
         self.assertEqual(issuer.decide(route, ["success"] * 5, "failure",
                                        ["success"] * 2, False)[0], "failure")
-        for outcome in ([], ["success"], ["failure", "success"], ["success", "skipped"]):
+        self.assertEqual(issuer.decide(route, ["success"] * 5, "failure",
+                                       ["failure", "success"], True)[0], "failure")
+        for outcome in ([], ["success"], ["success", "skipped"]):
             self.assertEqual(issuer.decide(route, ["success"] * 5, "failure", outcome, True)[0],
-                             "failure")
+                             "action_required")
 
     def test_engineering_failure_and_incomplete(self):
         for route in ("REQUIRED", "CANDIDATE_NOT_APPLICABLE"):
