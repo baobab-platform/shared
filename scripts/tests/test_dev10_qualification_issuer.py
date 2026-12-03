@@ -179,8 +179,16 @@ class ReleaseApprovalTests(unittest.TestCase):
         self.assertEqual(issuer.approval_reference(
             "https://github.com/baobab-platform/shared/pull/490#pullrequestreview-123"),
             (490, 123))
-        for value in ("https://github.com/baobab-platform/shared/pull/490",
-                      "https://github.com/other/repo/pull/490#pullrequestreview-123"):
+        for value in (
+            "https://github.com/baobab-platform/shared/pull/490",
+            "https://github.com/other/repo/pull/490#pullrequestreview-123",
+            "https://github.com.evil/baobab-platform/shared/pull/490#pullrequestreview-123",
+            "https://github.com/baobab-platform/other/pull/490#pullrequestreview-123",
+            "https://github.com/baobab-platform/shared/pull/0490#pullrequestreview-123",
+            "https://github.com/baobab-platform/shared/pull/490?query=1#pullrequestreview-123",
+            "https://github.com/baobab-platform/shared/pull/490#issuecomment-123",
+            "https://github.com/baobab-platform/shared/pull/490#pullrequestreview-123x"
+        ):
             with self.assertRaises(ValueError):
                 issuer.approval_reference(value)
 
