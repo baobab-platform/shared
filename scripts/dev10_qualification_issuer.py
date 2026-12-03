@@ -332,7 +332,7 @@ def evaluate(token, root, number, base, head):
     require(git(root, "rev-parse", "FETCH_HEAD").decode().strip() == head, "fetched head changed")
     route = routing.evaluate(root, base, head)
     require(route["merge_base_sha"] == base, "candidate must include current base")
-    changed = git(root, "diff", "--name-only", "-z", base, head, "--").split(b"\\0")
+    changed = git(root, "diff", "--name-only", "-z", base, head, "--").split(bytes([0]))
     changed = [path.decode("utf-8", errors="surrogateescape") for path in changed if path]
     protected_changes = changed_protected_inputs(changed)
     if protected_changes:
