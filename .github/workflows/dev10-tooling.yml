@@ -23,8 +23,26 @@ jobs:
           python-version: "3.13"
       - run: python -m pip install --disable-pip-version-check -r .github/foundation-tests/requirements.txt
       - run: python3 -B scripts/check_dev10_matrix.py --provider-root .dev10-provider
+  independent-regressions:
+    name: DEV-10 / Independent Regression Result
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.0.0+6
+        with:
+          python-version: "3.13"
+      - run: python -m pip install --disable-pip-version-check -r .github/foundation-tests/requirements.txt
       - run: python3 -B -m unittest discover -s scripts/tests -p test_dev10_r1.py -v
       - run: python3 -B -m unittest discover -s .github/foundation-tests -p test_development_environment.py -v
+      - run: bash scripts/tests/test_dev10_qualification_candidate.sh
+      - run: python3 -m py_compile scripts/dev10_qualification_issuer.py
+      - run: python3 -B -m unittest discover -s scripts/tests -p test_dev10_qualification_issuer.py -v
+      - run: python3 -m py_compile scripts/audit_dev10_environment_custody.py
+      - run: python3 -B -m unittest discover -s scripts/tests -p test_audit_dev10_environment_custody.py -v
   private-consumer:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
@@ -54,3 +72,21 @@ jobs:
               node --test scripts/codespaces/*.node.mjs
             '
 
+  qualification-candidate:
+    name: DEV-10 / Qualification Candidate
+    if: always()
+    needs: [source-matrix, independent-regressions, private-consumer]
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Evaluate existing DEV-10 evidence without granting authority
+        env:
+          SOURCE: ${{ needs.source-matrix.result }}
+          REGRESSIONS: ${{ needs.independent-regressions.result }}
+          CONSUMER: ${{ needs.private-consumer.result }}
+        shell: bash
+        run: bash scripts/dev10_qualification_candidate.sh

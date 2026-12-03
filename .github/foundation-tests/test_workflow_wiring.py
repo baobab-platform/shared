@@ -180,17 +180,31 @@ OCI_PLATFORM_RUNNER = (
     "${{ matrix.platform == 'linux/arm64' && "
     "'ubuntu-26.04-arm' || 'ubuntu-26.04' }}"
 )
+# The native Python observation intentionally verifies the upstream 24.04
+# distribution and executes its 24.04-built interpreter archive. Keep this
+# runner exception exact to that workflow/job; do not permit 24.04 generally.
+NATIVE_PYTHON_RUNNER = "ubuntu-24.04"
 
 def approved_runner(path_name: str, job_name: str, runner: object) -> bool:
     if runner == RUNNER_LABEL:
         return True
     return (
-        path_name == "verify-contract-build-push-action.yml"
-        and job_name == "no-publish-build"
-        and runner == OCI_PLATFORM_RUNNER
+        (path_name == "verify-contract-build-push-action.yml"
+         and job_name == "no-publish-build"
+         and runner == OCI_PLATFORM_RUNNER)
+        or
+        (path_name == "native-python-governance.yml"
+         and job_name == "observe"
+         and runner == NATIVE_PYTHON_RUNNER)
     )
 
 assert approved_runner("verify-contract-build-push-action.yml", "no-publish-build", OCI_PLATFORM_RUNNER)
+assert approved_runner("native-python-governance.yml", "observe", NATIVE_PYTHON_RUNNER)
+assert not approved_runner("unreviewed.yml", "build", NATIVE_PYTHON_RUNNER)
+assert not approved_runner("native-python-governance.yml", "other", NATIVE_PYTHON_RUNNER)
+native_python, native_python_text = load("native-python-governance.yml")
+assert native_python["jobs"]["observe"]["runs-on"] == NATIVE_PYTHON_RUNNER
+assert 'test "$ID/$VERSION_ID" = "ubuntu/24.04"' in native_python_text
 assert not approved_runner("unreviewed.yml", "build", OCI_PLATFORM_RUNNER)
 assert not approved_runner("verify-contract-build-push-action.yml", "other", OCI_PLATFORM_RUNNER)
 assert not approved_runner("verify-contract-build-push-action.yml", "no-publish-build", "${{ vars.RUNNER }}")
