@@ -139,6 +139,15 @@ def canonical_bytes(document):
 
 def normalize_purchase_facts(document):
     result = copy.deepcopy(document)
+    line_ids = {line["line_id"] for line in result["lines"]}
+    if len(line_ids) != len(result["lines"]):
+        raise ValueError("duplicate purchase line identity")
+    charge_ids = {
+        (charge["component_kind"], charge["source_reference"])
+        for charge in result["charges"]
+    }
+    if len(charge_ids) != len(result["charges"]):
+        raise ValueError("duplicate purchase charge identity")
     result["lines"] = sorted(
         result["lines"], key=lambda line: (line["position"], line["line_id"])
     )
@@ -555,6 +564,26 @@ class PurchaseApprovalBindingTests(unittest.TestCase):
             moved["lines"][1]["position"], moved["lines"][0]["position"]
         )
         self.assertNotEqual(transaction_digest(TRANSACTION), transaction_digest(moved))
+
+    def test_purchase_digest_rejects_duplicate_collection_identities(self):
+        for field, mutation, error in (
+            ("lines", {}, "duplicate purchase line identity"),
+            ("lines", {"position": 99}, "duplicate purchase line identity"),
+            ("charges", {}, "duplicate purchase charge identity"),
+            ("charges", {"amount_minor": 1}, "duplicate purchase charge identity"),
+        ):
+            with self.subTest(collection=field, mutation=mutation):
+                purchase = copy.deepcopy(TRANSACTION)
+                purchase[field].append(dict(purchase[field][0], **mutation))
+                with self.assertRaisesRegex(ValueError, error):
+                    transaction_digest(purchase)
+
+    def test_distinct_lines_at_same_position_are_sorted_by_identity(self):
+        purchase = copy.deepcopy(TRANSACTION)
+        purchase["lines"][1]["position"] = purchase["lines"][0]["position"]
+        expected = transaction_digest(purchase)
+        purchase["lines"].reverse()
+        self.assertEqual(expected, transaction_digest(purchase))
 
     def test_authority_digest_changes_for_principal_relationship_and_policy_facts(self):
         base = authority_digest(AUTHORITY)

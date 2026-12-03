@@ -250,8 +250,8 @@ Canonical JSON bytes for this profile are defined as follows:
    level. Reject duplicates before schema validation or digest calculation.
    Ordinary parsing into a map/object is insufficient if it silently keeps
    the first or last duplicate. Escaped spellings that decode to the same
-   name (for example \`"a"\` and \`"\\u0061"\`) are duplicates. The reference
-   entry point is \`canonical_binding_bytes(raw_json)\`, which uses this
+   name (for example `"a"` and `"\u0061"`) are duplicates. The reference
+   entry point is `canonical_binding_bytes(raw_json)`, which uses this
    rejecting parse path. JSON Schema validation after a lossy parse cannot
    recover duplicate members.
 2. Reject unknown fields, floating-point numbers and non-finite values.
@@ -266,25 +266,31 @@ Canonical JSON bytes for this profile are defined as follows:
    constrained by their referenced schemas.
 4. Encode canonical JSON as UTF-8 with no byte-order mark and no insignificant
    whitespace. Apply exactly these string escaping rules:
-   - Escape quotation mark as \`\\\"\` and reverse solidus as \`\\\\\`.
-   - Use the short escapes \`\\b\`, \`\\t\`, \`\\n\`, \`\\f\` and \`\\r\`
+   - Escape quotation mark as `\"` and reverse solidus as `\\`.
+   - Use the short escapes `\b`, `\t`, `\n`, `\f` and `\r`
      for U+0008, U+0009, U+000A, U+000C and U+000D.
    - Encode every other U+0000–U+001F control character as lowercase-hex
-     \`\\u00xx\` with exactly four hexadecimal digits.
+     `\u00xx` with exactly four hexadecimal digits.
    - Emit every other Unicode scalar directly as UTF-8, including non-ASCII
      characters and U+2028/U+2029. Do not escape solidus.
    These rules are exhaustive: no alternative valid-JSON escape spelling is
-   canonical. The three \`canonical_json_vectors\` in the shared vector file
+   canonical. The three `canonical_json_vectors` in the shared vector file
    cover controls, quote, reverse solidus, nested values, U+2028/U+2029 and
    supplementary-plane Unicode.
 5. Sort object keys by ascending Unicode scalar/code-point value, not by
    locale or UTF-16 code-unit order. Arrays are not generically sorted:
-   transaction lines are ordered by \`position\` then \`line_id\`; valuation
-   charges use the existing valuation rule \`component_kind\` then
-   \`source_reference\`; any other set-like collection must name its stable
+   transaction lines are ordered by `position` then `line_id`; valuation
+   charges use the existing valuation rule `component_kind` then
+   `source_reference`; any other set-like collection must name its stable
    sort key in this profile. A change in line position changes the digest.
-6. Missing and explicit \`null\` are distinct. A field may be null only where
+6. Missing and explicit `null` are distinct. A field may be null only where
    its profile explicitly permits null.
+7. In PurchaseFactsV1, each `line_id` must be unique across all positions and
+   each charge must have a unique `(component_kind, source_reference)` pair.
+   Reject duplicates before sorting or hashing, even if the repeated entries
+   are byte-identical. Distinct line identities can share a position and
+   still have a deterministic order. The existing BuyerCommitmentValuation
+   digest profile is unchanged.
 
 For an input object `X`, compute:
 
