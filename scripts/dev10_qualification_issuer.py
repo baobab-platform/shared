@@ -173,6 +173,7 @@ def authenticate(private_key):
         try:
             api(token, "/installation/token", "DELETE")
         except Exception:
+            # Token revocation is best-effort; preserve the original authentication failure.
             pass
         raise
 
