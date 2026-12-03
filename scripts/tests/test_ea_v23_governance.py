@@ -118,14 +118,16 @@ class AcceptedV23Governance(unittest.TestCase):
                 self.assertTrue(row["owner_validation_required"])
                 self.assertEqual("ACCEPTED", row["decision_status"])
 
-    def test_content_listing_proposal_has_explicit_cursor_and_owner_gates(self):
+    def test_accepted_content_listing_decision_has_cursor_and_owner_gates(self):
         adr_path = next((ROOT / "docs/adr").glob("ADR-SHARED-046*.md"))
         adr = adr_path.read_text(encoding="utf-8")
         catalogue = (ROOT / "contracts/capability/v1/catalogue.yaml").read_text(encoding="utf-8")
 
-        self.assertIn("**Status:** Proposed", adr)
+        self.assertIn("**Status:** Accepted", adr)
         self.assertNotIn("content.entry.list", catalogue)
-        self.assertIn("No cross-repository owner approval is evidenced", adr)
+        self.assertIn("**Shared is an accountable owner**", adr)
+        self.assertIn("PR #478's approval review", adr)
+        self.assertIn("Required evidence before dependent implementation", adr)
         for owner in ("Shared", "CMS", "CP", "IAM", "ZuriBeans"):
             with self.subTest(owner=owner):
                 self.assertIn(f"| {owner} |", adr)
