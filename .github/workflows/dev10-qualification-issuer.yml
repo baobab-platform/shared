@@ -44,7 +44,7 @@ jobs:
       - name: Verify approval, evaluate exact PR and issue check
         env:
           PR_NUMBER: ${{ inputs.pr || github.event.workflow_run.pull_requests[0].number }}
-          BASE_SHA: ${{ inputs.base || github.event.workflow_run.pull_requests[0].base.sha }}
+          BASE_SHA: ${{ inputs.base }}
           HEAD_SHA: ${{ inputs.head || github.event.workflow_run.head_sha }}
           DEV10_QUALIFICATION_APP_ID: ${{ vars.DEV10_QUALIFICATION_APP_ID }}
           DEV10_QUALIFICATION_INSTALLATION_ID: ${{ vars.DEV10_QUALIFICATION_INSTALLATION_ID }}
