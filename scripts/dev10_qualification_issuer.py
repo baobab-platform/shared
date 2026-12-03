@@ -489,6 +489,8 @@ def sweep_open_prs(token, root, authority_raw, pre_error=None):
                 "check_name": CONTEXT, "app_id": APP_ID, "per_page": 100
             })
             checks = api(token, PREFIX + "/commits/" + head + "/check-runs?" + query)
+            require(checks["total_count"] <= 100,
+                    "ambiguous check history during authority sweep")
             if not any(item.get("name") == CONTEXT and
                        item.get("app", {}).get("id") == APP_ID and
                        item.get("head_sha") == head for item in checks["check_runs"]):
