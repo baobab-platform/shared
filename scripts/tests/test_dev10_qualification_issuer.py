@@ -412,6 +412,34 @@ class CheckPublicationTests(unittest.TestCase):
         self.assertEqual(calls[1][2]["external_id"], updated["external_id"])
 
 
+class PublicationRaceTests(unittest.TestCase):
+    def test_ref_change_before_publication_replaces_result_with_blocked(self):
+        from unittest.mock import patch
+        pr = {"state": "open", "draft": False,
+              "base": {"ref": "main", "sha": "a" * 40, "repo": {"id": issuer.REPO_ID}},
+              "head": {"sha": "b" * 40, "repo": {"id": issuer.REPO_ID}}}
+        record = {
+            "approval_reference": "approval", "custodian": "custodian",
+            "revocation_source": "revocations", "effective_at": "2026-12-03T04:00:00Z",
+            "expires_at": "2026-12-10T04:00:00Z", "evaluator_commit": "c" * 40,
+            "sha256": {
+                "scripts/dev10_qualification_issuer.py": "d" * 64,
+                "scripts/dev10_gate_routing.py": "e" * 64
+            }
+        }
+        with patch.dict(issuer.os.environ, {"GITHUB_SHA": "a" * 40}), \
+             patch.object(issuer, "bound_pr", side_effect=[pr, ValueError("head moved")]), \
+             patch.object(issuer, "evaluate", return_value=(
+                 "success", "passed", {"provider_qualification": "REQUIRED"},
+                 {"qualification_check_sha": "f" * 40})), \
+             patch.object(issuer, "publish_blocked") as blocked, \
+             patch.object(issuer, "upsert_qualification_check") as publish:
+            issuer.issue_for_pr("token", Path("."), 501, "a" * 40, "b" * 40,
+                                "authority", record, {"approved": True})
+        blocked.assert_called_once()
+        publish.assert_not_called()
+
+
 class SweepTests(unittest.TestCase):
     def setUp(self):
         self.pr = {
@@ -454,6 +482,28 @@ class SweepTests(unittest.TestCase):
              patch.object(issuer, "issue_for_pr") as issue:
             self.assertEqual(issuer.sweep_open_prs("token", Path("."), "record"), 0)
         issue.assert_not_called()
+
+    def test_base_only_movement_reconciles_the_current_base_head_pair(self):
+        from unittest.mock import patch
+        moved = dict(self.pr, base={
+            "ref": "main", "sha": "c" * 40, "repo": {"id": issuer.REPO_ID}})
+        with patch.object(issuer, "read_authority", return_value={"authority": True}), \
+             patch.object(issuer, "verify_release_approval", return_value={"approved": True}), \
+             patch.object(issuer, "api", return_value=[moved]), \
+             patch.object(issuer, "issue_for_pr") as issue:
+            self.assertEqual(issuer.sweep_open_prs("token", Path("."), "record"), 0)
+        self.assertEqual(issue.call_args.args[3:5], ("c" * 40, "b" * 40))
+
+    def test_head_force_push_reconciles_the_new_source_head(self):
+        from unittest.mock import patch
+        moved = dict(self.pr, head={
+            "sha": "d" * 40, "repo": {"id": issuer.REPO_ID}})
+        with patch.object(issuer, "read_authority", return_value={"authority": True}), \
+             patch.object(issuer, "verify_release_approval", return_value={"approved": True}), \
+             patch.object(issuer, "api", return_value=[moved]), \
+             patch.object(issuer, "issue_for_pr") as issue:
+            self.assertEqual(issuer.sweep_open_prs("token", Path("."), "record"), 0)
+        self.assertEqual(issue.call_args.args[3:5], ("a" * 40, "d" * 40))
 
     def test_stale_base_is_blocked_before_evaluation(self):
         from unittest.mock import patch
