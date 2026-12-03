@@ -917,17 +917,21 @@ class DecisionTests(unittest.TestCase):
     def test_exact_run_binding(self):
         base, head = "a" * 40, "b" * 40
         repo = {"id": issuer.REPO_ID}
-        run = {"event": "pull_request", "head_sha": head, "path": ".github/workflows/ci.yml",
-               "repository": repo, "head_repository": repo, "pull_requests": [{
+        run = {"event": "pull_request", "head_sha": "d" * 40,
+               "head_branch": "feature", "path": ".github/workflows/ci.yml",
+               "run_attempt": 1, "repository": repo, "head_repository": repo,
+               "pull_requests": [{
                    "number": 494, "base": {"sha": base, "ref": "main", "repo": repo},
-                   "head": {"sha": head, "repo": repo}}]}
-        self.assertTrue(issuer.run_bound(run, 494, base, head, run["path"]))
-        self.assertFalse(issuer.run_bound(run, 495, base, head, run["path"]))
-        self.assertFalse(issuer.run_bound(run, 494, "c" * 40, head, run["path"]))
-        self.assertFalse(issuer.run_bound(run, 494, base, "c" * 40, run["path"]))
-        self.assertFalse(issuer.run_bound(run, 494, base, head, ".github/workflows/other.yml"))
+                   "head": {"sha": head, "ref": "feature", "repo": repo}}]}
+        self.assertTrue(issuer.run_bound(run, 494, base, head, "feature", run["path"]))
+        self.assertFalse(issuer.run_bound(run, 495, base, head, "feature", run["path"]))
+        self.assertFalse(issuer.run_bound(run, 494, "c" * 40, head, "feature", run["path"]))
+        self.assertFalse(issuer.run_bound(run, 494, base, "c" * 40, "feature", run["path"]))
+        self.assertFalse(issuer.run_bound(run, 494, base, head, "other", run["path"]))
+        self.assertFalse(issuer.run_bound(run, 494, base, head, "feature",
+                                          ".github/workflows/other.yml"))
         run["head_repository"] = {"id": 0}
-        self.assertFalse(issuer.run_bound(run, 494, base, head, run["path"]))
+        self.assertFalse(issuer.run_bound(run, 494, base, head, "feature", run["path"]))
 
 
 if __name__ == "__main__":
