@@ -68,6 +68,16 @@ class ReleaseApprovalTests(unittest.TestCase):
             issuer.validate_release_approval(environment, self.approvals, self.record)
 
 
+class ProtectedInputTests(unittest.TestCase):
+    def test_protected_evaluator_workflow_and_test_changes_block(self):
+        for path in issuer.FILES:
+            self.assertEqual(issuer.changed_protected_inputs([path]), [path])
+        self.assertEqual(issuer.changed_protected_inputs([
+            "packages/experience-charts/src/index.ts",
+            "README.md"
+        ]), [])
+
+
 class DecisionTests(unittest.TestCase):
     def test_required(self):
         self.assertEqual(issuer.decide("REQUIRED", ["success"] * 5, "failure", [], False)[0],
