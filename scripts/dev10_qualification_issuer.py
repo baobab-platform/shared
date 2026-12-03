@@ -345,12 +345,16 @@ def run_bound(run, number, base, head, path):
     )
 
 
-def jobs_for(token, number, base, head, workflow):
+def jobs_for(token, number, base, head, head_ref, workflow):
     path = ".github/workflows/" + workflow
     runs = []
     for page in range(1, 11):
+        query = urllib.parse.urlencode({
+            "event": "pull_request", "branch": head_ref,
+            "per_page": 100, "page": page
+        })
         listing = api(token, PREFIX + "/actions/workflows/" + workflow +
-                      "/runs?event=pull_request&per_page=100&page=" + str(page))
+                      "/runs?" + query)
         if page == 1:
             require(listing["total_count"] <= 1000, "ambiguous workflow history")
         runs.extend(listing["workflow_runs"])
@@ -689,7 +693,8 @@ def job_receipt(job):
 
 
 def evaluate(token, root, number, base, head):
-    bound_pr(token, number, base, head)
+    pr = bound_pr(token, number, base, head)
+    head_ref = pr["head"]["ref"]
     # Fetch Git objects only. Do not checkout, import or execute candidate files.
     env = dict(os.environ, GIT_CONFIG_COUNT="1",
                GIT_CONFIG_KEY_0="http.https://github.com/.extraheader",
@@ -713,7 +718,7 @@ def evaluate(token, root, number, base, head):
     engineering = []
     runs, jobs_by_workflow = {}, {}
     for workflow in REQUIRED:
-        run, jobs = jobs_for(token, number, base, head, workflow)
+        run, jobs = jobs_for(token, number, base, head, head_ref, workflow)
         runs[workflow], jobs_by_workflow[workflow] = run, jobs
         evidence["workflow_runs"][workflow] = workflow_receipt(run, base, head)
         evidence["jobs"][workflow] = {}
@@ -800,14 +805,18 @@ def evaluate(token, root, number, base, head):
     return conclusion, reason, route, evidence
 
 
-def latest_bound_run_sha(token, number, base, head):
+def latest_bound_run_sha(token, number, base, head, head_ref):
     """Find the latest CI test SHA for this exact PR association, even if still pending."""
     workflow = "ci.yml"
     path = ".github/workflows/" + workflow
     runs = []
     for page in range(1, 11):
+        query = urllib.parse.urlencode({
+            "event": "pull_request", "branch": head_ref,
+            "per_page": 100, "page": page
+        })
         listing = api(token, PREFIX + "/actions/workflows/" + workflow +
-                      "/runs?event=pull_request&per_page=100&page=" + str(page))
+                      "/runs?" + query)
         if page == 1:
             require(listing["total_count"] <= 1000, "ambiguous CI workflow history")
         runs.extend(listing["workflow_runs"])
@@ -867,7 +876,7 @@ def publish_blocked(token, pr_number, base, head, authority_raw, error):
     }
     candidates = []
     try:
-        tested_sha = latest_bound_run_sha(token, pr_number, base, head)
+        tested_sha = latest_bound_run_sha(token, pr_number, base, head, pr["head"]["ref"])
         if isinstance(tested_sha, str) and re.fullmatch(r"[0-9a-f]{40}", tested_sha):
             candidates.append(tested_sha)
     except Exception:
