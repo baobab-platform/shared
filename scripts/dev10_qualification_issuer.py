@@ -561,6 +561,12 @@ def changed_protected_inputs(paths):
     )
 
 
+def dev10_workflow_failure_explained(run_conclusion, source, candidate):
+    return (run_conclusion == "success" or
+            (run_conclusion == "failure" and source in ("failure", "skipped") and
+             candidate == "failure"))
+
+
 def candidate_aggregate_consistent(source, regressions, consumer, candidate):
     expected = ("success" if all(value == "success"
                                  for value in (source, regressions, consumer))
@@ -651,11 +657,11 @@ def evaluate(token, root, number, base, head):
             candidate["conclusion"]):
         return ("failure", "DEV-10 candidate aggregate contradicts its component jobs",
                 route, evidence)
-    if dev10_run["conclusion"] == "failure":
-        if source["conclusion"] not in ("failure", "skipped"):
-            return ("failure",
-                    "DEV-10 workflow failed outside the provider source-matrix failure",
-                    route, evidence)
+    if not dev10_workflow_failure_explained(
+            dev10_run["conclusion"], source["conclusion"], candidate["conclusion"]):
+        return ("failure",
+                "DEV-10 workflow failed outside the provider source-matrix failure",
+                route, evidence)
 
     experience = []
     if route["provider_qualification"] == "CANDIDATE_NOT_APPLICABLE":
