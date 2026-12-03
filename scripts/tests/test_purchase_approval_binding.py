@@ -87,20 +87,20 @@ def canonical_string(value):
     """Encode one JSON string with the profile's single permitted escape form."""
     validate_canonical_value(value)
     short_escapes = {
-        '"': '\\\"',
-        "\\\\": "\\\\\\\\",
-        "\\b": "\\\\b",
-        "\\t": "\\\\t",
-        "\\n": "\\\\n",
-        "\\f": "\\\\f",
-        "\\r": "\\\\r",
+        '"': '\\"',
+        '\\': '\\\\',
+        '\b': '\\b',
+        '\t': '\\t',
+        '\n': '\\n',
+        '\f': '\\f',
+        '\r': '\\r',
     }
     pieces = ['"']
     for character in value:
         if character in short_escapes:
             pieces.append(short_escapes[character])
         elif ord(character) <= 0x1F:
-            pieces.append(f"\\\\u{ord(character):04x}")
+            pieces.append(f"\\u{ord(character):04x}")
         else:
             pieces.append(character)
     pieces.append('"')
