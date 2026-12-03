@@ -45,11 +45,14 @@ startup.
 
 ## Verification boundary
 
-The Codespaces Registry workflow pulls the exact digest and executes the
-image's Node/Corepack/pnpm, GitHub CLI, Turbo and contract lifecycle checks
-without passing a registry token into the container. This verifies the
-published image in CI, not a real hosted Codespaces session or an individual
-user's package entitlement.
+The Codespaces Registry workflow pulls and inspects the exact immutable
+digest and runs source-level contract tests on the hosted runner. It does not
+execute the image: current publisher identity, source/provenance, SBOM and
+inventory-specific vulnerability/secret-scan evidence have not been
+independently verified under ADR-SHARED-047. Therefore the actual image's
+Node/Corepack/pnpm, GitHub CLI, Turbo and lifecycle compatibility remain
+blocked; do not infer them from the digest or project manifest. A trusted
+image-runtime test is required before hosted use.
 
 A fresh hosted Codespaces creation, private package access under the user's
 entitlement, backing-service interaction and teardown/rollback remain
