@@ -145,6 +145,8 @@ def instant(value):
 def coherent(binding, valuation, transaction_input):
     if binding["digest_profile"] != PROFILE:
         return False
+    if binding["iam_assurance_operation"] != "HIGH_VALUE_APPROVAL":
+        return False
     if binding["initiator_principal_id"] == binding["approver_principal_id"]:
         return False
     if binding["amount_minor"] != valuation["buyer_commitment_amount_minor"]:
@@ -257,6 +259,7 @@ VALUATION["valuation_digest"] = valuation_digest(VALUATION)
 
 BINDING = {
     "operation": "trade.purchase-approval.decide",
+    "iam_assurance_operation": AUTHENTICATION["iam_assurance_operation"],
     "intended_decision": "APPROVED",
     "digest_profile": PROFILE,
     "attempt_id": AUTHENTICATION["attempt_id"],
@@ -327,6 +330,7 @@ class PurchaseApprovalBindingTests(unittest.TestCase):
         for changes in (
             {"operation": "trade.order.commit"},
             {"operation": "HIGH_VALUE_APPROVAL"},
+            {"iam_assurance_operation": "trade.purchase-approval.decide"},
             {"intended_decision": "REJECTED"},
             {"browser_amount": 1},
             {"access_token": "raw"},
@@ -463,10 +467,16 @@ class PurchaseApprovalBindingTests(unittest.TestCase):
         mutations = (
             ("issuer", "issuer", "https://iam-other.example.test"),
             ("subject", "subject", "sub_other"),
+            ("IAM assurance operation", "iam_assurance_operation", "A2_SESSION"),
             ("provider session", "provider_session_binding", "sha256:" + "3" * 64),
             ("BFF session", "bff_session_binding", "sha256:" + "4" * 64),
             ("attempt", "attempt_id", "019a0915-a8c0-7000-8000-000000000005"),
             ("idempotency", "idempotency_key", "019a0915-a8c0-7000-8000-000000000006"),
+            ("valuation ID", "valuation_id", "019a0915-a8c0-7000-8000-000000000008"),
+            ("valuation digest", "valuation_digest", "sha256:" + "6" * 64),
+            ("amount", "amount_minor", 466001),
+            ("currency", "currency", "UGX"),
+            ("currency scale", "currency_scale", 0),
         )
         for label, key, value in mutations:
             with self.subTest(label=label):
