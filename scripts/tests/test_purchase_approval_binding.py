@@ -145,6 +145,14 @@ def instant(value):
 def coherent(binding, valuation, transaction_input):
     if binding["digest_profile"] != PROFILE:
         return False
+    if binding["approval_id"] != AUTHORITY["approval_id"]:
+        return False
+    if binding["approval_revision"] != AUTHORITY["approval_revision"]:
+        return False
+    if binding["authority_digest"] != AUTHORITY_VECTOR["expected_digest"]:
+        return False
+    if binding["authentication_binding"] != AUTHENTICATION_VECTOR["expected_digest"]:
+        return False
     if binding["iam_assurance_operation"] != "HIGH_VALUE_APPROVAL":
         return False
     if binding["initiator_principal_id"] == binding["approver_principal_id"]:
@@ -411,7 +419,6 @@ class PurchaseApprovalBindingTests(unittest.TestCase):
             ("seller_legal_entity_id", "SYNTHETIC-LE-02"),
             ("tenant_id", "tn_other"),
             ("currency", {"code": "ZAR", "scale": 3}),
-            ("approval", {"id": TRANSACTION["approval"]["id"], "revision": 8}),
             ("purchase", dict(TRANSACTION["purchase"], version=13)),
             ("buyer_organisation_id", "b2borg_other"),
         ):
@@ -439,6 +446,8 @@ class PurchaseApprovalBindingTests(unittest.TestCase):
     def test_authority_digest_changes_for_principal_relationship_and_policy_facts(self):
         base = authority_digest(AUTHORITY)
         mutations = (
+            ("approval id", "approval_id", "b2bapr_other"),
+            ("approval revision", "approval_revision", 8),
             ("approver", "approver_principal_id", "019a0915-a8c0-7000-8000-000000000009"),
             ("initiator", "initiator_principal_id", "019a0915-a8c0-7000-8000-000000000008"),
             ("membership revision", "buyer_membership_revision", 9),
