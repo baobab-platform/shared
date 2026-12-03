@@ -273,9 +273,9 @@ def coherent(binding, valuation, transaction_input, *, checked_at, authority_inp
         return False
     if binding["approval_revision"] != authority["approval_revision"]:
         return False
-    if binding["authority_digest"] != authority_digest(AUTHORITY):
+    if binding["authority_digest"] != authority_digest(authority):
         return False
-    if binding["authentication_binding"] != authentication_binding(AUTHENTICATION):
+    if binding["authentication_binding"] != authentication_binding(authentication):
         return False
     # AUTHENTICATION represents independently authenticated IAM fixture facts.
     # A matching digest alone does not bind the copy of these facts on the wire.
