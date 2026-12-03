@@ -460,7 +460,7 @@ def provider_checkout_log_matches(root, job, log, contract=None):
     groups = list(re.finditer(r"##\[group\]Run actions/checkout@([0-9a-f]{40})", log))
     if len(groups) != 2 or groups[1].group(1) != action_sha:
         return False
-    end = log.find("##[group]", groups[1].end())
+    end = log.find("##[group]Removing auth", groups[1].end())
     checkout_log = log[groups[1].start():end if end >= 0 else len(log)]
     expected_fatal = (
         "fatal: unable to access 'https://github.com/baobab-platform/baobab-dev/': "
@@ -474,7 +474,9 @@ def provider_checkout_log_matches(root, job, log, contract=None):
         "persist-credentials: false" in checkout_log and
         "remote: Access to this repository has been disabled by GitHub staff." in checkout_log and
         expected_fatal in checkout_log and error_lines and
-        all(expected_fatal in line for line in error_lines)
+        all(expected_fatal in line or
+            "The process '/usr/bin/git' failed with exit code 128" in line
+            for line in error_lines)
     )
 
 
