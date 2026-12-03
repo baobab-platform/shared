@@ -235,29 +235,220 @@ ceremony must retain its original proof and attempt identities. Source pins,
 original authorization and domain outcome evidence, and independent replay
 and failure readback are required for DEV-07/DEV-11 acceptance.
 
-This proposal leaves the HTTP transport, reviewed issuer profile and digest
-construction for companion approval. Schema validation alone establishes
-neither matching authority nor single-use execution.
+### Versioned digest profile
 
-#### Adoption criteria
+The binding uses `digest_profile: BAOBAB_TRADE_PURCHASE_APPROVAL_V1`.
+It defines three separate SHA-256 domains; the existing
+`BuyerCommitmentValuation.valuation_digest` remains the independent digest
+defined by `buyer-commitment-valuation.schema.json` and is not silently
+reinterpreted.
 
-- Reconstruct the binding in Trade from the persisted pending approval and
-  the authoritative cart or quotation. Resolve the monetary scale from the
-  governed currency contract and the threshold from exactly one effective
-  policy revision in that currency. Recheck initiator and approver separation
-  by canonical Principal, plus mandate, role, tenant, seller and Market scope.
-- Before publishing consumer pins, agree on a versioned, deterministic byte
-  encoding and distinct digest domains for purchase and authority facts.
-  Golden vectors must cover line order and quantity, discounts, tax, freight,
-  duties, handling, insurance, commercial terms, currency scale, seller,
-  Market and purchase version. Authority vectors must bind policy and
-  relationship revisions. A matching digest cannot replace live rechecks.
-- The authenticated IAM handoff must bind the challenge nonce, issuer,
-  subject, provider session, confidential BFF session, attempt and exact
-  purchase digest. Fence unique proof consumption and the attempt's immutable
-  outcome in the Trade-owned database transaction with the approval change.
-  Qualify rollback, two concurrent sessions and lost-response readback against
-  PostgreSQL before wiring the profile.
-- Review the wire contract and exact source pins with Shared, Trade, IAM, CP
-  and ZuriBeans. This proposal leaves proof envelope and transport
-  registration to that review.
+Canonical JSON bytes for this profile are defined as follows:
+
+1. Reject duplicate object keys, unknown fields, floating-point numbers and
+   non-finite values. Monetary values are safe-range integers in minor units.
+   Quantities/rates are canonical decimal strings (no exponent or leading
+   plus); their declared precision is preserved.
+2. Normalize string values to Unicode NFC. Identifiers and references remain
+   constrained by their referenced schemas. Encode JSON as UTF-8, emit
+   non-ASCII characters directly as UTF-8, use JSON escapes only where
+   required, and emit no insignificant whitespace.
+3. Sort object keys by ascending Unicode code point. Arrays are not
+   generically sorted: transaction lines are ordered by `position` then
+   `line_id`; valuation charges use the existing valuation rule
+   `component_kind` then `source_reference`; any other set-like collection
+   must name its stable sort key in this profile. A change in line position
+   changes the digest.
+4. Missing and explicit `null` are distinct. A field may be null only where
+   its profile explicitly permits null.
+
+For an input object `X`, compute:
+
+```text
+canonical = UTF8(canonical-json-v1(X))
+digest = "sha256:" + lowercase_hex(
+  SHA256(UTF8(domain) || 0x00 || canonical)
+)
+```
+
+The exact domains are:
+
+- `baobab.trade.purchase-approval.transaction.v1`
+- `baobab.trade.purchase-approval.authority.v1`
+- `baobab.trade.purchase-approval.authentication.v1`
+
+The input objects are closed and versioned:
+
+**PurchaseFactsV1** (transaction digest) contains the profile, approval ID
+and revision, Tenant, seller LegalEntity, canonical and buyer Organisation,
+Market, purchase kind/ID/version, currency code and minor-unit scale,
+Incoterm and commercial-terms revision, ordered line identities/positions,
+product and variant identities, quantities, unit prices, line discounts and
+tax, plus every other buyer-payable charge and source reference (freight,
+duty, handling, insurance and other valuation components). Trade reconstructs
+this object from the persisted pending approval and authoritative cart or
+quotation; no browser-supplied total or digest is accepted.
+
+**AuthorityFactsV1** (authority digest) contains the profile, approval ID and
+revision, Trade approval-policy revision, initiator and approver Principal,
+approver-role revision, Tenant, seller LegalEntity, canonical and buyer
+Organisation, BuyerMembership ID/revision, seller-binding ID/version,
+current CP context and capability-decision reference, Market, currency/scale,
+and the complete step-up rule (policy revision, currency, threshold and
+comparison). The digest is a snapshot identity, not a substitute for
+re-resolving current authority immediately before execution.
+
+**AuthenticationFactsV1** (authentication binding) contains the profile,
+IAM issuer and subject, provider-session binding, confidential BFF-session
+binding, exact operation, `attempt_id`, `idempotency_key`, challenge ID,
+SHA-256 of the raw challenge nonce, challenge issue/expiry times, one-use
+proof ID, proof authentication/expiry times, and the transaction and
+authority digests. Raw provider/BFF session identifiers, WebAuthn assertion
+bytes and bearer credentials are never included in the binding or browser
+response.
+
+The transaction digest is also copied into the existing
+`BuyerCommitmentValuation`. Its `valuation_digest` must match the exact
+valuation ID, purchase ID/version, transaction digest, currency and complete
+`buyer_commitment_amount_minor`; the binding's `amount_minor` and
+`currency` must equal that valuation. `currency_scale` must match the
+governed currency metadata. The step-up rule currency must equal the
+transaction currency. The digest never authorizes stale facts: every bound
+version and authority reference is re-read at execution.
+
+The shared golden vectors are in
+`contracts/trade/v2/purchase-approval-binding.digest-vectors.json`.
+`scripts/tests/test_purchase_approval_binding.py` is the reference
+implementation for the profile and checks canonical bytes, expected digests
+and material-change invalidation. Vectors are synthetic and are not connected
+qualification evidence.
+
+### IAM challenge and proof lifecycle
+
+The proposed handoff is aligned to the current IAM-N06 A3 source profile:
+IAM mints a 32-byte cryptographically random nonce and an opaque challenge ID;
+the challenge is bound to the exact current issuer, subject, provider session,
+BFF session, RP/origin, credential and `HIGH_VALUE_APPROVAL` operation. Its
+expiry is no later than 90 seconds after issue and is shortened to the earliest
+current IAM/provider/BFF evidence expiry. The challenge is atomically consumed
+once. The binding stores only the nonce SHA-256, challenge ID and timestamps;
+the raw nonce is not persisted here.
+
+After a successful RP-bound assertion, the IAM proof expires no later than
+30 seconds after authentication and no later than the current IAM evidence,
+provider-session or BFF-session expiry. The proof ID is opaque, unique and
+one-use; it is not a bearer credential. A challenge or proof that is expired,
+replayed, session-mismatched, operation-mismatched or revoked is refused.
+
+These 90-second challenge and 30-second proof ceilings reflect the inspected
+IAM-N06 implementation. They do **not** establish a Trade handoff: the current
+IAM proof is held in the IAM BFF proof store and the source does not yet expose
+the cross-service proof-reference response required here. The `proof.id`
+field is a required future IAM interface output. No consumer may adopt this
+profile until IAM has implemented and independently qualified that handoff.
+
+### Attempt, idempotency and atomic outcome
+
+`attempt_id` identifies one server-minted challenge/proof attempt; it is not
+idempotency by itself. Trade also mints an `idempotency_key`, scoped to
+`(tenant_id, seller_legal_entity_id, approval_id, operation)`. Both identities
+and the complete binding digest are immutable for the attempt.
+
+The Trade persistence contract MUST enforce:
+
+- one attempt identity per scoped attempt;
+- one idempotency key per scoped decision;
+- one Trade proof-consumption row per `proof.id`;
+- the same idempotency key plus the same complete binding returns the original
+  immutable outcome without re-execution;
+- the same idempotency key with a different binding is a conflict;
+- the same proof ID under another attempt or idempotency key is replay and is
+  refused;
+- a new challenge requires a new attempt and idempotency key.
+
+The approval transition MUST execute in one Trade database transaction:
+lock the pending PurchaseApproval; re-read its approval revision, purchase
+version, complete valuation, current CP/Trade authority and applicable policy;
+verify the exact digest/profile and unexpired IAM proof; insert the unique
+proof-consumption row; transition the approval; and persist the immutable
+outcome (and any required outbox record). The proof-consumption row, approval
+transition and outcome either all commit or all roll back. Two concurrent
+sessions cannot both win. If the response is lost or commit status is
+ambiguous, Trade first reads the outcome by the same scoped idempotency key
+and binding digest; it never repeats the mutation before that readback.
+
+The authenticated IAM response must be verifiable by Trade over an
+independently approved private workload channel and bound to the exact
+operation, attempt, challenge, proof, transaction and authority digests. The
+proof reference must be stable for retries of that same attempt and cannot be
+redeemed for another operation. The exact transport/producer authentication
+mechanism remains an IAM/CP owner decision; this proposal does not select or
+activate one.
+
+### Owner acceptance and inspected source pins
+
+No cross-repository owner acceptance for this complete purchase-approval
+handoff is recorded by this Shared proposal. The following owners must approve
+the exact Shared schema revision and their exact source commit in their own
+repository's review/decision record:
+
+| Owner | Required acceptance |
+| --- | --- |
+| Shared | Digest profile, wire schema, closed field sets, compatibility and golden vectors |
+| Trade | Authoritative PurchaseApproval lifecycle, source reconstruction, policy and valuation rechecks, scoped idempotency, unique proof fence and one-transaction PostgreSQL outcome |
+| IAM | Operation-specific A3 challenge/proof handoff, producer identity, 32-byte nonce/90-second challenge, 30-second proof, exact session/operation/attempt binding, one-use proof reference and revocation |
+| CP | Current canonical Principal, Tenant, buyer Organisation/membership, seller LegalEntity/binding, Market and decision-reference resolution |
+| ZuriBeans | Confidential BFF session binding, actor-intent forwarding, no browser-supplied authority/proof and no sensitive evidence leakage |
+
+The source snapshots inspected for this review are **reference snapshots, not
+approved pins or connected qualification**:
+
+| Repository | Inspected `main` commit | Current limitation relevant to this proposal |
+| --- | --- | --- |
+| Shared | `0d02ddeaf70ec3d42dbc6bb3262ccd8564290bea` | This PR's contract remains Proposed |
+| IAM | `c076c065cbd969046aa48ea2b58042ee7e4ed9ff` | N06 source has the 90s/30s A3 proof profile, but no Trade-facing proof-reference handoff |
+| Trade | `ea1f5551eab9bc8d4235b35b2be9726b2168ada8` | #240 adds policy-revision checks; no authoritative pending-approval endpoint/lifecycle or atomic proof/outcome transaction |
+| CP | `e51fb89a9c48a4cdab2cd77eaa2d752175999e03` | ADR-BCP-028 remains Proposed; no connected approval handoff |
+| ZuriBeans | `01ff94e96eac79ba4f2cf3f0c7b8224eee085ecc` | Consumer owner acceptance and exact source pin are not recorded here |
+
+The IAM #151 merge and Trade #240 merge do not constitute acceptance of this
+cross-service protocol: their own records retain connected operation and
+proof/outcome integration as outstanding. A Shared review, requested
+reviewer, merged companion change, or silence cannot substitute for the
+owner's explicit decision. Revalidate all source pins immediately before
+consumer adoption.
+
+### Required qualification tests before consumer adoption
+
+- **Shared contract:** golden digest vectors for line reordering, quantity,
+  price, discounts, tax, freight, duties, handling, insurance, Incoterm,
+  commercial-terms revision, currency scale, seller, buyer, Market, approval
+  revision and purchase version; authority mutations for Principal,
+  membership/role, seller binding, CP context and policy; authentication
+  mutations for issuer, subject, provider/BFF session, nonce, challenge,
+  proof, attempt and idempotency identity.
+- **Trade runtime:** wrong tenant/Organisation/seller/Market, same initiator
+  and approver, stale approval/purchase versions, zero/multiple step-up rules,
+  threshold/currency/scale mismatch, valuation mismatch, expired proof,
+  duplicate proof, idempotency-key reuse with changed binding, concurrent
+  approval attempts, rollback at every write boundary and lost-response
+  readback against PostgreSQL.
+- **IAM runtime:** wrong issuer/subject/provider/BFF session, wrong operation
+  or attempt, nonce replay, challenge expiry, proof expiry, revoked session or
+  credential, repeated proof handoff and proof-ID reuse.
+- **CP runtime:** Principal/tenant/membership/seller-binding/Market mismatch,
+  revoked or superseded decision, changed policy revision and unavailable
+  authority source.
+- **ZuriBeans BFF:** original browser-session binding, actor intent only,
+  replay/CSRF negatives, and proof/session/reference exclusion from browser
+  responses, logs, telemetry and business events.
+
+These tests must run against exact source pins in the owning repositories and
+retain original outcome/evidence identities. Shared schema and golden-vector
+tests do not prove a connected A3 ceremony, IAM proof handoff, CP authorization,
+Trade transaction or production readiness.
+
+Until all owner decisions and runtime gates are evidenced, this remains a
+private, additive proposal. It does not register an endpoint/capability,
+allocate a workload grant, enable an issuer policy, execute a purchase
+approval or authorize a business commitment.
