@@ -87,7 +87,7 @@ class TerminalEvidenceTests(unittest.TestCase):
         run = {"id": 1, "created_at": "2026-12-03T05:00:00Z",
                "status": "completed", "conclusion": "cancelled", "run_attempt": 1}
         listing = {"total_count": 1, "workflow_runs": [run]}
-        with patch.object(issuer, "api", return_value=listing), \\
+        with patch.object(issuer, "api", return_value=listing), \
              patch.object(issuer, "run_bound", return_value=True):
             with self.assertRaises(ValueError):
                 issuer.jobs_for("token", 501, "a" * 40, head, "ci.yml")
@@ -102,7 +102,7 @@ class TerminalEvidenceTests(unittest.TestCase):
                "head_sha": head, "status": "completed", "run_attempt": 1,
                "conclusion": "success"}
         jobs_listing = {"total_count": 1, "jobs": [job]}
-        with patch.object(issuer, "api", side_effect=[workflow_listing, jobs_listing]), \\
+        with patch.object(issuer, "api", side_effect=[workflow_listing, jobs_listing]), \
              patch.object(issuer, "run_bound", return_value=True):
             actual_run, jobs = issuer.jobs_for("token", 501, "a" * 40, head, "ci.yml")
         self.assertEqual(actual_run["conclusion"], "success")
