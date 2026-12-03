@@ -251,6 +251,15 @@ def bound_pr(token, number, base, head):
     return pr
 
 
+def bound_open_pr(token, number, base, head):
+    pr = api(token, PREFIX + "/pulls/" + str(number))
+    require(pr["state"] == "open" and
+            pr["base"]["repo"]["id"] == pr["head"]["repo"]["id"] == REPO_ID and
+            pr["base"]["ref"] == "main" and pr["base"]["sha"] == base and
+            pr["head"]["sha"] == head, "open PR refs changed")
+    return pr
+
+
 def run_bound(run, number, base, head, path):
     return (run.get("event") == "pull_request" and run.get("head_sha") == head and
             run.get("path") == path and run.get("repository", {}).get("id") == REPO_ID and
@@ -437,7 +446,7 @@ def upsert_qualification_check(token, pr_number, base, head, conclusion, reason,
 
 def publish_blocked(token, pr_number, base, head, authority_raw, error):
     """Publish a non-passing result when protected authority or evidence is unavailable."""
-    bound_pr(token, pr_number, base, head)
+    bound_open_pr(token, pr_number, base, head)
     authority_digest = hashlib.sha256(authority_raw.encode()).hexdigest()
     reason = "BLOCKED: release authority, independent approval or required CI evidence is missing, expired, revoked or unverifiable"
     receipt = {
