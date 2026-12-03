@@ -99,6 +99,12 @@ class AcceptedV23Governance(unittest.TestCase):
         self.assertEqual(len(indexed), len(set(indexed)), "Duplicate ADR register entries")
         self.assertTrue(expected <= set(indexed), "A decision in the dated source audit is missing from the live index")
         self.assertSetEqual(set(indexed), set(documents), "The live register must cover every Shared ADR document")
+        for decision_id, path in documents.items():
+            source = path.read_text(encoding="utf-8")
+            if re.search(r"^\*\*Status:\*\*\s*Proposed\b", source, re.MULTILINE):
+                self.assertNotIn(decision_id, expected)
+                row = next(line for line in index.splitlines() if line.startswith(f"| [{decision_id} "))
+                self.assertIn("Proposed", row, f"{decision_id} must remain visibly Proposed")
         for n in range(1, 7):
             self.assertIn(f"historical ADR-{n:04}", index, "Retain accepted legacy ADR references")
         self.assertEqual("2026-11-10", manifest["audit_date"])
@@ -111,6 +117,37 @@ class AcceptedV23Governance(unittest.TestCase):
                 self.assertIn(row["id"], documents)
                 self.assertTrue(row["owner_validation_required"])
                 self.assertEqual("ACCEPTED", row["decision_status"])
+
+    def test_accepted_content_listing_decision_has_cursor_and_owner_gates(self):
+        adr_path = next((ROOT / "docs/adr").glob("ADR-SHARED-046*.md"))
+        adr = adr_path.read_text(encoding="utf-8")
+        catalogue = (ROOT / "contracts/capability/v1/catalogue.yaml").read_text(encoding="utf-8")
+
+        self.assertIn("**Status:** Accepted", adr)
+        self.assertNotIn("content.entry.list", catalogue)
+        self.assertIn("**Shared is an accountable owner**", adr)
+        self.assertIn("PR #478's approval review", adr)
+        self.assertIn("Required evidence before dependent implementation", adr)
+        for owner in ("**Platform Owner — @sknabusiu**", "**Shared — contract authority**", "CMS", "Control Plane (CP)", "IAM", "ZuriBeans"):
+            with self.subTest(owner=owner):
+                self.assertIn(f"| {owner} |", adr)
+        for requirement in (
+            "stable snapshot",
+            "canonicalization algorithm",
+            "400 INVALID_CURSOR",
+            "410 CURSOR_EXPIRED",
+            "409 CURSOR_SNAPSHOT_UNAVAILABLE",
+            "expires_at",
+            "maximum cursor lifetime",
+            "same snapshot",
+            "complete canonical context/query fingerprint",
+            "every enabled market",
+            "cross-context cursor replay",
+            "snapshot loss between pages",
+            "cache-key collision across contexts",
+        ):
+            with self.subTest(requirement=requirement):
+                self.assertIn(requirement, adr)
 
     def test_proposed_finance_and_accepted_product_read_are_indexed_honestly(self):
         index = (ROOT / "docs/adr/README.md").read_text()

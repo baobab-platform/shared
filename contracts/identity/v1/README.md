@@ -187,11 +187,13 @@ or issuance, recovery, step-up, privileged approval or business authority.
 
 - The consumer records request start and response receipt using a trusted
   UTC clock. `observed_at` is the producer's time of the current risk
-  readback for this request. It must fall between start and receipt.
+  readback for this request. It must fall between start and receipt,
+  inclusive.
   `recovery_checked_through` is the time through which the authoritative
   recovery stream has been verified complete for the same session binding.
   It must be at or before `observed_at`. Both times must be within the
-  preceding 30 seconds at receipt. The candidate reader allows no future
+  preceding 30 seconds at receipt (age exactly 30 seconds is in bounds).
+  Compare instants including their offsets. The candidate reader allows no future
   clock skew and refuses clock reversal. Further freshness checks use the
   earlier timestamp so they never extend the watermark's lifetime.
 - A timestamp is insufficient to establish completeness. The producer must
@@ -220,15 +222,17 @@ or issuance, recovery, step-up, privileged approval or business authority.
   business events.
 
 JSON Schema only checks wire shape. Run
-`python scripts/tests/test_identity_runtime_contracts.py` for the shape tests.
+`python scripts/tests/test_identity_runtime_contracts.py` for the shape tests
+and synthetic request/response correlation and clock-boundary tests. Passing
+those tests does not authenticate a producer, verify recovery completeness or
+demonstrate replay protection.
 
 ### Owner acceptance register — required before any consumer adoption
 
 This register records the approval boundary, not an assertion that approval has
 been obtained. **No cross-repository owner acceptance is recorded by this
-Shared proposal.** The IAM implementation companion #202 remains open with a
-CHANGES_REQUESTED review; it is not evidence of a qualified producer or owner
-sign-off.
+Shared proposal.** IAM #202 is the reader companion; its source alone does not
+qualify the producer or supply owner sign-off.
 
 | Owner | Required agreement | Required evidence |
 | --- | --- | --- |
@@ -269,7 +273,7 @@ adopts this contract. They are not claimed as passing by Shared's schema tests.
 A positive test MUST retain source identity, source generation/partition/cursor
 identity, exact request binding, trusted start/receipt times, policy revision
 and original evidence references in restricted evidence custody. Negative
-tests MUST prove that no failure path returns a first-page/default result,
+tests MUST prove that no failure path returns a default observation,
 reuses an earlier observation, or downgrades unknown evidence to `clear`.
 
 Until the owner agreements and runtime matrix are independently satisfied,

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import copy
+from datetime import datetime, timedelta
 import importlib.util
 import json
 import unittest
@@ -157,6 +158,55 @@ class SessionRiskObservationShape(unittest.TestCase):
             with self.subTest(patch=patch):
                 self.assertFalse(validator.is_valid(self.observation | patch))
 
+    def matches_synthetic_exchange(self, response, started_at, received_at):
+        # Wire semantics only. This test model assumes an authenticated channel
+        # and never evaluates producer trust, nonce consumption or source custody.
+        if not self.validator("Observation").is_valid(response):
+            return False
+        if any(response[key] != value for key, value in self.request.items()):
+            return False
+        observed = datetime.fromisoformat(response["observed_at"])
+        watermark = datetime.fromisoformat(response["recovery_checked_through"])
+        earliest = received_at - timedelta(seconds=30)
+        return started_at <= observed <= received_at and earliest <= watermark <= observed
+
+    def test_valid_shape_does_not_accept_a_different_request_tuple(self):
+        started = datetime.fromisoformat("2026-11-29T00:00:15Z")
+        received = datetime.fromisoformat("2026-11-29T00:00:30Z")
+        self.assertTrue(self.matches_synthetic_exchange(self.observation, started, received))
+        for key, value in (
+            ("issuer", "https://other.example.test"),
+            ("subject", "another-subject"),
+            ("session_id", "another-session"),
+            ("operation", "BUYER_COMMIT"),
+            ("nonce", "b" * 48),
+        ):
+            with self.subTest(key=key):
+                response = self.observation | {key: value}
+                self.assertTrue(self.validator("Observation").is_valid(response))
+                self.assertFalse(self.matches_synthetic_exchange(response, started, received))
+
+    def test_observation_and_recovery_watermark_boundaries(self):
+        started = datetime.fromisoformat("2026-11-29T00:00:15Z")
+        received = datetime.fromisoformat("2026-11-29T00:00:30Z")
+        for name, observed, watermark, valid in (
+            ("at start", "00:00:15Z", "00:00:00Z", True),
+            ("at receipt", "00:00:30Z", "00:00:00Z", True),
+            ("watermark at observation", "00:00:20Z", "00:00:20Z", True),
+            ("before start", "00:00:14.999999Z", "00:00:00Z", False),
+            ("future observation", "00:00:30.000001Z", "00:00:00Z", False),
+            ("stale watermark", "00:00:20Z", "02:59:59.999999+03:00", False),
+            ("watermark ahead of observation", "00:00:20Z", "00:00:21Z", False),
+            ("same instants with offsets", "02:00:15+02:00", "02:00:00+02:00", True),
+        ):
+            with self.subTest(name=name):
+                response = self.observation | {
+                    "observed_at": "2026-11-29T" + observed,
+                    "recovery_checked_through": "2026-11-29T" + watermark,
+                }
+                self.assertTrue(self.validator("Observation").is_valid(response))
+                self.assertEqual(valid, self.matches_synthetic_exchange(response, started, received))
+        self.assertFalse(self.matches_synthetic_exchange(self.observation, received, started))
 
     def test_session_risk_proposal_stays_private_until_owner_and_runtime_acceptance(self):
         identity = m.IDENTITY

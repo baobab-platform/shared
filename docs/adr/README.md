@@ -63,6 +63,7 @@ An ADR marked *amended* or *refined* stays authoritative except where the docume
 | [ADR-SHARED-044 — Current ProductSubscription Workload Read and Commercial Pre-Dispatch Boundary](ADR-SHARED-044%20%E2%80%94%20Current%20ProductSubscription%20Workload%20Read%20and%20Commercial%20Pre-Dispatch%20Boundary.md) | **Accepted 2026-10-25 — workload read and deny-only commercial pre-dispatch; no positive money authority** |
 
 | [ADR-SHARED-045 — Provider-Neutral Baobab People Contract and Tenant Provider Choice](ADR-SHARED-045%20%E2%80%94%20Provider-Neutral%20Baobab%20People%20Contract%20and%20Tenant%20Provider%20Choice.md) | **Accepted 2026-11-08 — canonical People BYOP semantics; no provider activation** |
+| [ADR-SHARED-046 — Context-Bound Content Entry Listing and Editorial Taxonomy Read Contract](ADR-SHARED-046%20%E2%80%94%20Context-Bound%20Content%20Entry%20Listing%20and%20Editorial%20Taxonomy%20Read%20Contract.md) | **Accepted 2026-12-03 — normative read-only content-listing boundary and accountable-owner split; canonical contract and runtime activation separately gated** |
 
 | [ADR-SHARED-047 — Development Environment Provider Independence, Supply-Chain Trust and Engineering Continuity](ADR-SHARED-047-Development-Environment-Provider-Independence-Supply-Chain-Trust-and-Engineering-Continuity.md) | **Accepted 2026-12-02 — normative provider independence, protected supply-chain trust and engineering continuity; implementation and operational qualification separately gated** |
 
