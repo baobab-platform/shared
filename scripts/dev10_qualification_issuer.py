@@ -373,6 +373,22 @@ def approved_files(root):
     return tuple(sorted(paths))
 
 
+def approval_bundle(root):
+    """Render the exact digest material required in the independently held authority record."""
+    paths = approved_files(root)
+    digests = {}
+    for name in paths:
+        path = root / name
+        require(path.is_file() and not path.is_symlink(),
+                "approval input must be a regular file: " + name)
+        digests[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    return {
+        "evaluator_commit": git(root, "rev-parse", "HEAD").decode().strip(),
+        "policy_sha256": digests["scripts/dev10_gate_routing.py"],
+        "sha256": digests
+    }
+
+
 def changed_protected_inputs(paths):
     """Return issuer inputs and all workflow/action definitions changed by a PR."""
     return sorted(
@@ -524,8 +540,12 @@ def main():
     parser.add_argument("--base")
     parser.add_argument("--head")
     parser.add_argument("--sweep", action="store_true")
+    parser.add_argument("--print-approval-bundle", action="store_true")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
+    if args.print_approval_bundle:
+        print(json.dumps(approval_bundle(root), sort_keys=True, indent=2))
+        return 0
     event = os.environ["GITHUB_EVENT_NAME"]
     require(os.environ["GITHUB_REF"] == "refs/heads/main" and
             event in ("workflow_dispatch", "workflow_run", "schedule") and
