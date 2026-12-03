@@ -153,7 +153,9 @@ class TerminalEvidenceTests(unittest.TestCase):
         from unittest.mock import patch
         head = "b" * 40
         run = {"id": 1, "created_at": "2026-12-03T05:00:00Z",
-               "status": "completed", "conclusion": "cancelled", "run_attempt": 1}
+               "status": "completed", "conclusion": "cancelled", "run_attempt": 1,
+               "path": ".github/workflows/ci.yml", "event": "pull_request",
+               "head_sha": head}
         listing = {"total_count": 1, "workflow_runs": [run]}
         with patch.object(issuer, "api", return_value=listing), \
              patch.object(issuer, "run_bound", return_value=True):
@@ -164,7 +166,9 @@ class TerminalEvidenceTests(unittest.TestCase):
         from unittest.mock import patch
         head = "b" * 40
         run = {"id": 1, "created_at": "2026-12-03T05:00:00Z",
-               "status": "completed", "conclusion": "success", "run_attempt": 1}
+               "status": "completed", "conclusion": "success", "run_attempt": 1,
+               "path": ".github/workflows/ci.yml", "event": "pull_request",
+               "head_sha": head}
         workflow_listing = {"total_count": 1, "workflow_runs": [run]}
         job = {"id": 2, "name": "Canonical CI / Result", "run_id": 1,
                "head_sha": head, "status": "completed", "run_attempt": 1,
