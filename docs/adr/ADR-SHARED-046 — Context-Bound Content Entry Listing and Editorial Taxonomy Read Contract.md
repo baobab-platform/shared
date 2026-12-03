@@ -72,9 +72,15 @@ The continuation cursor MUST be opaque to the caller and bound to at least:
 
 A cursor from a different context or query MUST be rejected. Repeated pages MUST NOT duplicate or omit records within the documented snapshot semantics. The contract must specify cursor expiry and the response for an expired cursor.
 
-The proposed continuation profile fixes the effective time, canonical filters, sort order, page size, publication mode and winning canonical representations for the traversal. Canonical filter encoding MUST define equivalent inputs and reject unknown or ambiguous parameters. Every continuation revalidates the caller's current authority. If the snapshot cannot be served within the current visibility rules, the provider MUST refuse the continuation and require a fresh listing. It MUST refuse tampered, expired or mismatched cursors without silently starting a new traversal.
+The proposed continuation profile fixes the effective time, canonical filters, sort order, page size, publication mode and winning canonical representations for the traversal. The contract implementation MUST define a versioned canonicalization algorithm for the complete query tuple. It MUST materialize defaults before fingerprinting; distinguish absent, null and explicit values; reject duplicate, unknown and ambiguous parameters; and produce the same fingerprint for semantically equivalent requests. The cursor MUST bind to that fingerprint and the contract major version. A continuation that changes any bound dimension, including page size, MUST be rejected.
 
-Reusable public responses MUST vary by every effective context and query dimension, including tenant, LegalEntity, Digital Estate, Market, locale, effective time, content key, normalized filters, order, page size, cursor and contract version. If the cache cannot represent these dimensions safely, use `no-store`. Preview responses are always `no-store` and separately authorised, including when following a cursor.
+Each traversal MUST use one stable snapshot. The provider MUST identify the snapshot by an immutable revision, database snapshot or equivalent stable continuation state and bind that identity into the cursor. All pages MUST be evaluated against the same publication, temporal eligibility, inheritance-policy version and winning canonical representations. The provider MUST NOT silently advance to a newer snapshot between pages. If the original snapshot is no longer available, it MUST return `409 CURSOR_SNAPSHOT_UNAVAILABLE` and require a new listing; it MUST NOT continue against a different snapshot or silently restart.
+
+Cursors MUST be integrity-protected and unforgeable. They MUST NOT expose credentials, internal database identifiers or other sensitive claims in readable form. The provider MUST enforce a server-controlled maximum cursor lifetime configured for the content-key contract; clients MUST NOT extend it. The response containing a continuation cursor MUST expose its absolute `expires_at`, and the exact maximum lifetime MUST be specified and approved in the implementation contract before that contract is accepted. An expired cursor MUST return `410 CURSOR_EXPIRED`. A malformed, tampered, cross-context, cross-query or wrong-version cursor MUST return `400 INVALID_CURSOR` without disclosing which binding failed. Current authority MUST be revalidated on every continuation; revoked or insufficient authority MUST return the normal authorization denial and MUST NOT be overridden by a still-valid cursor. No error may cause the provider to return a first page or broaden visibility implicitly.
+
+For editorial article listing, the proposed stable order is publication time descending, then canonical content identity ascending as a unique tie-breaker. The implementation schema MUST define a finite page-size range and default. The requested page size is fixed for the traversal and cannot be changed on continuation. Unsupported orderings and page sizes MUST be rejected rather than silently clamped or ignored.
+
+Reusable public responses MUST vary by every effective context and query dimension, including tenant, LegalEntity, Digital Estate, Market, locale, effective time, content key, normalized filters, order, page size, cursor, publication mode, snapshot and contract/policy version. A shared cache MUST NOT reuse a response across distinct effective contexts. Context-sensitive public responses may be cached only when the cache key demonstrably partitions on the complete canonical context/query fingerprint; otherwise they MUST use `Cache-Control: no-store`. Preview responses are always `no-store` and separately authorised, including when following a cursor. A cache hit MUST never bypass current authorization for preview or continuation requests.
 
 ## 5. Editorial taxonomy and content-specific schemas
 
@@ -84,9 +90,9 @@ The Shared contract implementation PR MUST publish a versioned content-specific 
 
 The category projection MUST have a stable key and canonical identity, with a localized display label and slug. CMS remains authoritative for editorial taxonomy and publication. A Digital Estate may filter and present this data but may not author or independently govern it.
 
-The response may expose category facets for a declared content key so that a consumer can implement visible-category navigation without treating an arbitrary page of records as the complete taxonomy. Facet counts and category visibility MUST be computed over the same context, publication and inheritance rules as the corresponding list.
+The response may expose category facets for a declared content key so that a consumer can implement visible-category navigation without treating an arbitrary page of records as the complete taxonomy. Facet identity MUST be the CMS-governed canonical taxonomy identity, never a display label, slug or Payload local ID. Facet counts and category visibility MUST be computed over the same snapshot, context, publication, temporal eligibility and inheritance rules as the corresponding list. A facet response MUST carry the same query/snapshot identity as the list it describes; facets MUST NOT be inferred from only the current page.
 
-Sitemap eligibility remains a consumer-visible content policy, not a claim of commercial authority. The content-specific schema must expose enough scope and canonical URL metadata for an estate to omit market-restricted entries from an unsegmented sitemap.
+Sitemap eligibility remains a consumer-visible content policy, not a claim of commercial authority. The content-specific schema must expose enough scope and canonical URL metadata for an estate to omit market-restricted entries from an unsegmented sitemap. For ZuriBeans, the unsegmented sitemap MUST contain only canonical entries visible in every enabled market, consistent with ZuriBeans ADR-0014; it MUST NOT use the union of market-specific entries. Sitemap enumeration MUST use the same published-only, temporal, inheritance and canonical-identity rules as listing, over a stable snapshot. A market-specific sitemap MUST be explicitly bound to that market context.
 
 ## 6. Security and privacy invariants
 
@@ -103,7 +109,7 @@ The accepted contract MUST preserve:
 - no direct CMS database access from an estate;
 - no public exposure of draft, unpublished or out-of-market content.
 
-Negative tests are mandatory for cross-tenant context, mismatched market/locale claims, missing or invalid context, unauthorised preview, preview cache leakage, cross-context cursor replay, tampered/expired cursor, unsupported filters, ambiguous inheritance, duplicate canonical identities, unpublished or out-of-market disclosure and pagination boundary errors. Provider and estate qualification must demonstrate the same visibility rules for results, category facets and sitemap eligibility.
+Negative tests are mandatory for cross-tenant context, mismatched market/locale claims, missing or invalid context, unauthorised preview, preview cache leakage, cross-context cursor replay, tampered/expired cursor, wrong query fingerprint, changed page size, unsupported filters/orderings, duplicate query parameters, ambiguous inheritance, duplicate canonical identities, snapshot loss between pages, stale policy/publication state, unpublished or out-of-market disclosure, cache-key collision across contexts and pagination boundary errors. Positive tests MUST prove that equivalent canonical queries produce the same fingerprint, all pages retain one snapshot and order, page boundaries have no duplicate or omitted canonical identities, and facets/sitemap eligibility match the list's visibility predicate. Provider and estate qualification must demonstrate the same visibility rules for results, category facets and sitemap eligibility.
 
 ## 7. Alternatives considered
 
@@ -123,20 +129,34 @@ Rejected as a final architecture. ZuriBeans ADR-0014 explicitly classifies the f
 
 Rejected as the default proposal. Resolving one canonical entry and listing a collection have different cardinality, pagination, cursor, query and authorization semantics. A separate capability is easier to reason about and independently grant.
 
-## 8. Authority and implementation sequence
+## 8. Authority and owner acceptance
 
-If accepted:
+The authority split below follows the existing accepted CMS and ZuriBeans decisions. It records responsibility, not approval. No cross-repository owner approval is evidenced by this proposal, and no approval may be inferred from the existence of those ADRs or from this Shared PR.
+
+| Owner | Required explicit agreement before ADR acceptance | Evidence required |
+| --- | --- | --- |
+| Shared | Operation boundary, canonical request/response shape, cursor and error semantics, pagination limits, compatibility/versioning and security invariants | Shared architecture-owner approval on this ADR |
+| CMS | Insights article schema, canonical taxonomy identity, publication/temporal eligibility, supported scope dimensions and content-specific inheritance policy | CMS content-owner approval identifying the schema and applicable CMS ADR revision |
+| CP | Caller-bound PlatformContext validation, context dimensions, runtime/provider boundary and failure semantics | CP runtime-owner approval identifying the accepted context contract and binding boundary |
+| IAM | Whether the proposed preview scope is valid, its exact least-privilege meaning, issuance/authorization policy and revocation behaviour | IAM security-owner approval; no scope or grant is created by this proposal |
+| ZuriBeans | Consumer query needs, category/facet semantics, market/locale behaviour, sitemap intersection rule, URL/redirect parity and migration exit criteria | ZuriBeans content/estate-owner approval against its accepted ADR-0014 |
+
+Each acknowledgement MUST be recorded by the accountable owner in the relevant repository's review or decision record and identify the exact Shared ADR revision reviewed. Silence, requested-reviewer assignment, a Shared-only approval, or a downstream implementation assumption is not acceptance. Any disagreement MUST be resolved in the owning repository before the canonical contract implementation PR is opened. Until the required acknowledgements exist, the ADR remains Proposed.
+
+## 9. Authority and implementation sequence
+
+After the ADR is accepted with the owner acknowledgements above:
 
 1. Shared publishes the canonical request/response schemas, OpenAPI, capability definition and catalogue entry in a separate implementation PR.
 2. CMS implements the route and Payload-backed Insights/taxonomy source using the accepted content inheritance policy, with positive and negative integration tests.
 3. CP registers the CMS provider binding and engine-instance resolution through its accepted runtime model.
-4. IAM provisions the least-privilege workload scope and current issuer credentials.
+4. IAM provisions only the least-privilege workload scope explicitly approved by IAM; the candidate `content:entry:preview` name in this proposal is not an existing grant or authority.
 5. ZuriBeans pins the accepted Shared contract and CMS revision, implements the read-only adapter, reconciles canonical content identities, proves publication/market/locale parity and preserves public URL/redirect behaviour.
 6. The file projection is removed only after independent parity and migration evidence is retained.
 
 These are separate repository increments. This ADR does not authorise a provider binding, workload grant, preview access, CMS activation or production content delivery.
 
-## 9. Acceptance boundary
+## 10. Acceptance boundary
 
 Until this ADR is accepted and the follow-on canonical contract is merged:
 - `content.entry.list` is not a canonical capability;
