@@ -734,6 +734,19 @@ class ProtectedInputTests(unittest.TestCase):
             "README.md"
         ]), [])
         self.assertEqual(issuer.changed_protected_inputs([
+            "scripts/check_dev10_matrix.py",
+            "scripts/dev10_qualification_candidate.sh",
+            "scripts/tests/test_dev10_r1.py",
+            "scripts/tests/test_dev10_qualification_candidate.sh",
+            "scripts/codespaces/private-npm.mjs"
+        ]), [
+            "scripts/check_dev10_matrix.py",
+            "scripts/codespaces/private-npm.mjs",
+            "scripts/dev10_qualification_candidate.sh",
+            "scripts/tests/test_dev10_qualification_candidate.sh",
+            "scripts/tests/test_dev10_r1.py"
+        ])
+        self.assertEqual(issuer.changed_protected_inputs([
             ".github/workflows/reusable-foundation-security.yml",
             ".github/actions/new-local-action/action.yaml",
             ".github/foundation-tests/new-test.py",
@@ -750,6 +763,9 @@ class ProtectedInputTests(unittest.TestCase):
         self.assertIn(".github/actions/derive-value-from-yaml/action.yml", approved)
         self.assertIn(".github/foundation-tests/test_development_environment.py", approved)
         self.assertIn(".baobab/repository.yaml", approved)
+        self.assertIn("scripts/codespaces/private-npm.mjs", approved)
+        self.assertIn("scripts/check_dev10_matrix.py", approved)
+        self.assertIn("scripts/tests/test_dev10_r1.py", approved)
 
 
 class DecisionTests(unittest.TestCase):
