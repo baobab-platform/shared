@@ -783,6 +783,9 @@ class ProtectedInputTests(unittest.TestCase):
         self.assertRegex(bundle["evaluator_commit"], r"^[0-9a-f]{40}$")
         self.assertTrue(all(re.fullmatch(r"[0-9a-f]{64}", value)
                             for value in bundle["sha256"].values()))
+        self.assertIn(".node-version", bundle["sha256"])
+        self.assertIn("fixtures/dev10-private-consumer/package.json", bundle["sha256"])
+        self.assertIn("fixtures/dev10-private-consumer/pnpm-lock.yaml", bundle["sha256"])
 
     def test_protected_evaluator_workflow_and_test_changes_block(self):
         for path in issuer.FILES:
@@ -796,8 +799,14 @@ class ProtectedInputTests(unittest.TestCase):
             "scripts/dev10_qualification_candidate.sh",
             "scripts/tests/test_dev10_r1.py",
             "scripts/tests/test_dev10_qualification_candidate.sh",
-            "scripts/codespaces/private-npm.mjs"
+            "scripts/codespaces/private-npm.mjs",
+            ".node-version",
+            "fixtures/dev10-private-consumer/package.json",
+            "fixtures/dev10-private-consumer/pnpm-lock.yaml"
         ]), [
+            ".node-version",
+            "fixtures/dev10-private-consumer/package.json",
+            "fixtures/dev10-private-consumer/pnpm-lock.yaml",
             "scripts/check_dev10_matrix.py",
             "scripts/codespaces/private-npm.mjs",
             "scripts/dev10_qualification_candidate.sh",
