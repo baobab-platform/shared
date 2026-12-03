@@ -118,6 +118,35 @@ class AcceptedV23Governance(unittest.TestCase):
                 self.assertTrue(row["owner_validation_required"])
                 self.assertEqual("ACCEPTED", row["decision_status"])
 
+    def test_content_listing_proposal_has_explicit_cursor_and_owner_gates(self):
+        adr_path = next((ROOT / "docs/adr").glob("ADR-SHARED-046*.md"))
+        adr = adr_path.read_text(encoding="utf-8")
+        catalogue = (ROOT / "contracts/capability/v1/catalogue.yaml").read_text(encoding="utf-8")
+
+        self.assertIn("**Status:** Proposed", adr)
+        self.assertNotIn("content.entry.list", catalogue)
+        self.assertIn("No cross-repository owner approval is evidenced", adr)
+        for owner in ("Shared", "CMS", "CP", "IAM", "ZuriBeans"):
+            with self.subTest(owner=owner):
+                self.assertIn(f"| {owner} |", adr)
+        for requirement in (
+            "stable snapshot",
+            "canonicalization algorithm",
+            "400 INVALID_CURSOR",
+            "410 CURSOR_EXPIRED",
+            "409 CURSOR_SNAPSHOT_UNAVAILABLE",
+            "expires_at",
+            "maximum cursor lifetime",
+            "same snapshot",
+            "complete canonical context/query fingerprint",
+            "every enabled market",
+            "cross-context cursor replay",
+            "snapshot loss between pages",
+            "cache-key collision across contexts",
+        ):
+            with self.subTest(requirement=requirement):
+                self.assertIn(requirement, adr)
+
     def test_proposed_finance_and_accepted_product_read_are_indexed_honestly(self):
         index = (ROOT / "docs/adr/README.md").read_text()
         for number, state in ((33, "Accepted"), (44, "Accepted")):
