@@ -130,15 +130,21 @@ class ProtectedInputTests(unittest.TestCase):
         ]), [])
         self.assertEqual(issuer.changed_protected_inputs([
             ".github/workflows/reusable-foundation-security.yml",
-            ".github/actions/new-local-action/action.yaml"
-        ]), [
             ".github/actions/new-local-action/action.yaml",
+            ".github/foundation-tests/new-test.py",
+            ".baobab/new-policy.json"
+        ]), [
+            ".baobab/new-policy.json",
+            ".github/actions/new-local-action/action.yaml",
+            ".github/foundation-tests/new-test.py",
             ".github/workflows/reusable-foundation-security.yml"
         ])
         root = Path(__file__).resolve().parents[2]
         approved = issuer.approved_files(root)
         self.assertIn(".github/workflows/reusable-foundation-security.yml", approved)
         self.assertIn(".github/actions/derive-value-from-yaml/action.yml", approved)
+        self.assertIn(".github/foundation-tests/test_development_environment.py", approved)
+        self.assertIn(".baobab/repository.yaml", approved)
 
 
 class DecisionTests(unittest.TestCase):
