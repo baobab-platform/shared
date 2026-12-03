@@ -355,21 +355,12 @@ def decide(route, engineering, source, experience, acquisition_blocked):
 
 
 def approved_files(root):
-    """All issuer inputs plus every workflow and local action definition."""
+    """All issuer inputs plus tracked workflow, action, Foundation and policy files."""
     paths = set(FILES)
-    directories = (
-        root / ".github" / "workflows",
-        root / ".github" / "actions",
-        root / ".github" / "foundation-tests",
-        root / ".baobab",
-    )
-    for directory in directories:
-        if directory.is_dir():
-            paths.update(
-                item.relative_to(root).as_posix()
-                for item in directory.rglob("*")
-                if item.is_file() or item.is_symlink()
-            )
+    tracked = git(root, "ls-files", "-z", "--", ".github/workflows",
+                  ".github/actions", ".github/foundation-tests", ".baobab")
+    paths.update(item.decode("utf-8", errors="surrogateescape")
+                 for item in tracked.split(bytes([0])) if item)
     return tuple(sorted(paths))
 
 
