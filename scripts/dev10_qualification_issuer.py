@@ -426,7 +426,7 @@ def source_acquisition_blocked(token, root, job):
     """True only for the exact verified GitHub-staff-disabled provider checkout."""
     try:
         log = fetch_job_logs(token, job["id"])
-    except (ValueError, KeyError, TypeError, OSError, urllib.error.URLError):
+    except Exception:
         return None
     return provider_checkout_log_matches(root, job, log)
 
