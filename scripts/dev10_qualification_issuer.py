@@ -679,8 +679,8 @@ def upsert_qualification_check(token, pr_number, base, head, conclusion, reason,
     require(existing["total_count"] <= 100, "ambiguous existing qualification check history")
     matches = [item for item in existing["check_runs"]
                if item.get("name") == CONTEXT and item.get("app", {}).get("id") == APP_ID and
-               item.get("head_sha") == head and item.get("external_id") == external_id]
-    require(len(matches) <= 1, "duplicate issuer checks exist for this exact PR base/head")
+               item.get("head_sha") == head]
+    require(len(matches) <= 1, "duplicate issuer checks exist for this PR head")
     payload = {"name": CONTEXT, "head_sha": head, "status": "completed",
                "conclusion": conclusion, "external_id": external_id,
                "output": {"title": reason, "summary": summary}}
