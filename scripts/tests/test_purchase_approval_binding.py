@@ -268,6 +268,10 @@ def valuation_reconciles(valuation, purchase_facts):
 
 
 def coherent(binding, valuation, transaction_input, *, checked_at, authority_input=None, authentication_input=None):
+    # Semantic coherence is evaluated only after both public wire documents
+    # satisfy their canonical schemas and all referenced contract definitions.
+    if not VALIDATOR.is_valid(binding) or not VALUATION_VALIDATOR.is_valid(valuation):
+        return False
     authority = AUTHORITY if authority_input is None else authority_input
     authentication = AUTHENTICATION if authentication_input is None else authentication_input
     if binding["digest_profile"] != PROFILE:
@@ -861,6 +865,17 @@ class PurchaseApprovalBindingTests(unittest.TestCase):
                 changed = copy.deepcopy(AUTHENTICATION)
                 changed["proof"][key] = value
                 self.assertNotEqual(base, authentication_binding(changed))
+
+    def test_coherence_requires_binding_and_valuation_schema_conformance(self):
+        extra_binding = copy.deepcopy(BINDING)
+        extra_binding["unregistered_claim"] = "not-authoritative"
+        self.assertFalse(coherent(extra_binding, VALUATION, TRANSACTION, checked_at=CHECKED_AT))
+
+        malformed_valuation = copy.deepcopy(VALUATION)
+        malformed_valuation["components"][0]["determination"] = "UNVERIFIED"
+        malformed_valuation["valuation_digest"] = valuation_digest(malformed_valuation)
+        self.assertFalse(VALUATION_VALIDATOR.is_valid(malformed_valuation))
+        self.assertFalse(coherent(BINDING, malformed_valuation, TRANSACTION, checked_at=CHECKED_AT))
 
     def test_binding_matches_complete_valuation_and_separate_actors(self):
         self.assertTrue(coherent(BINDING, VALUATION, TRANSACTION, checked_at=CHECKED_AT))
