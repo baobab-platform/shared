@@ -1,6 +1,6 @@
 # ADR-SHARED-046 — Context-Bound Content Entry Listing and Editorial Taxonomy Read Contract
 
-**Status:** Proposed — no canonical capability or runtime contract is created by this ADR
+**Status:** Accepted — normative Shared contract architecture; canonical capability registration and runtime activation remain separately gated
 **Date:** 2026-11-30
 **Decision Class:** Shared Contract Architecture / Content Delivery
 **Contract Authority:** `baobab-platform/shared`
@@ -31,13 +31,13 @@ Those requirements cannot be fulfilled by repeatedly guessing individual content
 
 This is a contract gap, not a reason to move editorial ownership into a Digital Estate.
 
-## 2. Decision requested
+## 2. Accepted decision
 
-Accept a separate, read-only Shared capability candidate named `content.entry.list`, complementary to but distinct from `content.entry.resolve`.
+Accept a separate, read-only Shared capability named `content.entry.list`, complementary to but distinct from `content.entry.resolve`.
 
 The candidate contract SHALL define a bounded collection-read operation over a caller-selected canonical `content_key`. The request SHALL use the same trusted PlatformContext model as content/v1 resolution. It SHALL support deterministic pagination and only explicitly declared, content-key-specific filters. It SHALL NOT expose arbitrary Payload query expressions, database fields, collection names or SQL-like operators.
 
-This proposal does not add `content.entry.list` to `contracts/capability/v1/catalogue.yaml`, does not add it to the canonical capability definitions, and does not make it available for runtime resolution. Those changes require acceptance of this ADR and a subsequent contract implementation PR.
+This ADR accepts the architecture and normative boundary for `content.entry.list`. It does not itself add the operation to `contracts/capability/v1/catalogue.yaml`, publish canonical request/response schemas, or make it available for runtime resolution. Those changes require a separate Shared contract implementation PR after the relevant cross-repository owners have confirmed their integration-specific obligations.
 
 ## 3. Proposed operation semantics
 
@@ -139,23 +139,25 @@ Rejected as a final architecture. ZuriBeans ADR-0014 explicitly classifies the f
 
 Rejected as the default proposal. Resolving one canonical entry and listing a collection have different cardinality, pagination, cursor, query and authorization semantics. A separate capability is easier to reason about and independently grant.
 
-## 8. Authority and owner acceptance
+## 8. Authority and accountable owners
 
-The authority split below follows the existing accepted CMS and ZuriBeans decisions. It records responsibility, not approval. No cross-repository owner approval is evidenced by this proposal, and no approval may be inferred from the existence of those ADRs or from this Shared PR.
+The authority split below identifies the accountable owner for each decision domain. **Shared is an accountable owner**, not merely the repository in which this ADR is stored: Shared owns the canonical operation boundary, contract shape, versioning, cursor/error semantics and security invariants. The Shared architecture-owner approval is recorded in [PR #478's approval review](https://github.com/baobab-platform/shared/pull/478#pullrequestreview-6173185439), against the reviewed ADR revision `bbefe6d07811a634c4918154a04ac3b87d8f8106`.
 
-| Owner | Required explicit agreement before ADR acceptance | Evidence required |
+Acceptance of this ADR records the decision within Shared's contract authority. It does not purport to approve decisions owned by other repositories or bind their implementation choices. Each cross-repository owner remains accountable for confirming its own integration-specific semantics before the follow-on implementation that depends on them is approved.
+
+| Accountable owner | Decision domain owned | Required evidence before dependent implementation |
 | --- | --- | --- |
-| Shared | Operation boundary, canonical request/response shape, cursor and error semantics, pagination limits, compatibility/versioning and security invariants | Shared architecture-owner approval on this ADR |
-| CMS | Insights article schema, canonical taxonomy identity, publication/temporal eligibility, supported scope dimensions and content-specific inheritance policy | CMS content-owner approval identifying the schema and applicable CMS ADR revision |
-| CP | Caller-bound PlatformContext validation, context dimensions, runtime/provider boundary and failure semantics | CP runtime-owner approval identifying the accepted context contract and binding boundary |
-| IAM | Whether the proposed preview scope is valid, its exact least-privilege meaning, issuance/authorization policy and revocation behaviour | IAM security-owner approval; no scope or grant is created by this proposal |
-| ZuriBeans | Consumer query needs, category/facet semantics, market/locale behaviour, sitemap intersection rule, URL/redirect parity and migration exit criteria | ZuriBeans content/estate-owner approval against its accepted ADR-0014 |
+| **Shared — contract authority** | Operation boundary, canonical request/response shape, cursor and error semantics, pagination limits, compatibility/versioning and security invariants | Shared architecture-owner approval recorded in [PR #478](https://github.com/baobab-platform/shared/pull/478#pullrequestreview-6173185439) against the reviewed ADR revision |
+| CMS | Insights article schema, canonical taxonomy identity, publication/temporal eligibility, supported scope dimensions and content-specific inheritance policy | CMS content-owner decision identifying the schema and applicable CMS ADR revision |
+| Control Plane (CP) | Caller-bound PlatformContext validation, context dimensions, runtime/provider boundary and failure semantics | CP runtime-owner decision identifying the accepted context contract and binding boundary |
+| IAM | Whether a listing-specific preview scope is required, its exact least-privilege meaning, issuance/authorization policy and revocation behaviour | IAM security-owner decision; no scope or grant is created by this ADR |
+| ZuriBeans | Consumer query needs, category/facet semantics, market/locale behaviour, sitemap intersection rule, URL/redirect parity and migration exit criteria | ZuriBeans content/estate-owner decision against its accepted ADR-0014 |
 
-Each acknowledgement MUST be recorded by the accountable owner in the relevant repository's review or decision record and identify the exact Shared ADR revision reviewed. Silence, requested-reviewer assignment, a Shared-only approval, or a downstream implementation assumption is not acceptance. Any disagreement MUST be resolved in the owning repository before the canonical contract implementation PR is opened. Until the required acknowledgements exist, the ADR remains Proposed.
+The CMS, CP, IAM and ZuriBeans decisions MUST be recorded by their accountable owners in the relevant repository's review or decision record and identify the exact Shared ADR revision reviewed. Any disagreement MUST be resolved in the owning repository and reflected in this ADR or its implementation contract before dependent implementation proceeds. Silence, reviewer assignment or a downstream implementation assumption is not approval by that owner.
 
 ## 9. Authority and implementation sequence
 
-After the ADR is accepted with the owner acknowledgements above:
+After the Shared ADR is accepted and the relevant cross-repository owner decisions above are recorded for the semantics used by the implementation:
 
 1. Shared publishes the canonical request/response schemas, OpenAPI, capability definition and catalogue entry in a separate implementation PR.
 2. CMS implements the route and Payload-backed Insights/taxonomy source using the accepted content inheritance policy, with positive and negative integration tests.
@@ -168,11 +170,11 @@ These are separate repository increments. This ADR does not authorise a provider
 
 ## 10. Acceptance boundary
 
-Until this ADR is accepted and the follow-on canonical contract is merged:
+Until the follow-on canonical contract is implemented and merged:
 - `content.entry.list` is not a canonical capability;
 - no provider may declare it as implemented or supported;
 - no CP binding or IAM grant may be created for it;
 - no Digital Estate may consume the proposed operation;
 - the existing file-backed ZuriBeans projection remains the explicitly temporary, read-only adapter under ZuriBeans ADR-0014.
 
-This proposal is a design decision request, not implementation or qualification evidence.
+This accepted ADR is a normative architecture decision, not canonical contract implementation, provider qualification, consumer parity or operational acceptance evidence.
