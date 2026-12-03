@@ -245,6 +245,20 @@ def verify_release_approval(token, record, root):
     return validate_release_approval(environment, pull, reviews, record, root)
 
 
+def verify_issuer_run(token):
+    run_id = int(os.environ["GITHUB_RUN_ID"])
+    event = os.environ["GITHUB_EVENT_NAME"]
+    run = api(token, PREFIX + "/actions/runs/" + str(run_id))
+    require(run.get("id") == run_id and run.get("event") == event and
+            run.get("head_sha") == os.environ["GITHUB_SHA"] and
+            run.get("head_branch") == "main" and run.get("status") == "in_progress" and
+            run.get("run_attempt") == int(os.environ["GITHUB_RUN_ATTEMPT"]) and
+            run.get("repository", {}).get("id") == REPO_ID and
+            run.get("path") == ".github/workflows/dev10-qualification-issuer.yml",
+            "issuer workflow run identity mismatch")
+    return run
+
+
 def bound_pr(token, number, base, head):
     pr = api(token, PREFIX + "/pulls/" + str(number))
     require(pr["state"] == "open" and not pr["draft"] and
@@ -551,6 +565,7 @@ def main():
     authority_raw = os.environ.get("DEV10_QUALIFICATION_AUTHORITY", "")
     token = authenticate(os.environ.pop("DEV10_QUALIFICATION_APP_PRIVATE_KEY"))
     try:
+        verify_issuer_run(token)
         if args.sweep:
             require(event == "schedule", "sweep is reserved for scheduled revocation checks")
             try:
@@ -604,7 +619,9 @@ def main():
                    "revocation_source": record["revocation_source"],
                    "authority_effective_at": record["effective_at"],
                    "authority_expires_at": record["expires_at"],
-                   "evaluator_commit": record["evaluator_commit"], "policy": routing.POLICY,
+                   "evaluator_commit": record["evaluator_commit"],
+                   "evaluator_sha256": record["sha256"]["scripts/dev10_qualification_issuer.py"],
+                   "policy": routing.POLICY,
                    "policy_sha256": record["sha256"]["scripts/dev10_gate_routing.py"],
                    "decision": ("PASS" if conclusion == "success" else
                                 "FAIL" if conclusion == "failure" else "BLOCKED"),
