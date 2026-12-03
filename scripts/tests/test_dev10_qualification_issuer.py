@@ -113,7 +113,7 @@ class TokenLifecycleTests(unittest.TestCase):
             if path == "/installation/token" and method == "DELETE":
                 return None
             return responses.pop(0)
-        with patch.object(issuer, "api", side_effect=fake_api), \\
+        with patch.object(issuer, "api", side_effect=fake_api), \
              patch.object(issuer.subprocess, "run",
                           return_value=SimpleNamespace(stdout=b"signature")):
             result = None
