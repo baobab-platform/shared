@@ -408,6 +408,32 @@ def evaluate(token, root, number, base, head):
     return conclusion, reason, route, evidence
 
 
+def publish_blocked(token, pr_number, base, head, authority_raw, error):
+    """Publish a non-passing result when protected authority cannot be verified."""
+    bound_pr(token, pr_number, base, head)
+    authority_digest = hashlib.sha256(authority_raw.encode()).hexdigest()
+    reason = "BLOCKED: release authority or its independent approval is missing, expired, revoked or unverifiable"
+    receipt = {
+        "repository_id": REPO_ID, "pr": pr_number, "base_sha": base, "head_sha": head,
+        "issuer_app_id": APP_ID, "installation_id": INSTALLATION_ID,
+        "authority_sha256": authority_digest, "decision": "BLOCKED",
+        "check_conclusion": "action_required", "reason": reason,
+        "failure_class": type(error).__name__
+    }
+    external_id = ("res02-blocked:" + str(pr_number) + ":" + base + ":" +
+                   head + ":" + authority_digest)
+    summary = "BLOCKED authority receipt:\\n" + json.dumps(receipt, sort_keys=True, indent=2)
+    check = api(token, PREFIX + "/check-runs", "POST",
+                {"name": CONTEXT, "head_sha": head, "status": "completed",
+                 "conclusion": "action_required", "external_id": external_id,
+                 "output": {"title": reason, "summary": summary}})
+    require(check["app"]["id"] == APP_ID and check["head_sha"] == head and
+            check["name"] == CONTEXT and check["conclusion"] == "action_required" and
+            check["external_id"] == external_id,
+            "blocked check identity mismatch")
+    print("Published BLOCKED check " + str(check["id"]))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pr", required=True, type=int)
@@ -423,14 +449,19 @@ def main():
             int(os.environ["GITHUB_REPOSITORY_ID"]) == REPO_ID and
             git(root, "rev-parse", "HEAD").decode().strip() == os.environ["GITHUB_SHA"] == base,
             "issuer must run from exact current main")
-    require(os.environ["DEV10_QUALIFICATION_APP_ID"] == str(APP_ID) and
-            os.environ["DEV10_QUALIFICATION_INSTALLATION_ID"] == str(INSTALLATION_ID),
-            "configured issuer identity mismatch")
-    authority_raw = os.environ["DEV10_QUALIFICATION_AUTHORITY"]
-    record = read_authority(root, authority_raw, dt.datetime.now(dt.timezone.utc))
+    authority_raw = os.environ.get("DEV10_QUALIFICATION_AUTHORITY", "")
     token = authenticate(os.environ.pop("DEV10_QUALIFICATION_APP_PRIVATE_KEY"))
     try:
-        approval = verify_release_approval(token, record, root)
+        try:
+            require(os.environ["DEV10_QUALIFICATION_APP_ID"] == str(APP_ID) and
+                    os.environ["DEV10_QUALIFICATION_INSTALLATION_ID"] == str(INSTALLATION_ID),
+                    "configured issuer identity mismatch")
+            record = read_authority(root, authority_raw, dt.datetime.now(dt.timezone.utc))
+            approval = verify_release_approval(token, record, root)
+        except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError,
+                urllib.error.URLError) as error:
+            publish_blocked(token, args.pr, base, head, authority_raw, error)
+            return 1
         bound_pr(token, args.pr, base, head)
         conclusion, reason, route, evidence = evaluate(token, root, args.pr, base, head)
         receipt = {"repository_id": REPO_ID, "pr": args.pr, "base_sha": base, "head_sha": head,
@@ -449,9 +480,14 @@ def main():
                    "check_conclusion": conclusion, "reason": reason,
                    "routing": route, "evidence": evidence}
         # Re-read exact refs, approval and authority before publishing.
-        bound_pr(token, args.pr, base, head)
-        record = read_authority(root, authority_raw, dt.datetime.now(dt.timezone.utc))
-        approval = verify_release_approval(token, record, root)
+        try:
+            bound_pr(token, args.pr, base, head)
+            record = read_authority(root, authority_raw, dt.datetime.now(dt.timezone.utc))
+            approval = verify_release_approval(token, record, root)
+        except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError,
+                urllib.error.URLError) as error:
+            publish_blocked(token, args.pr, base, head, authority_raw, error)
+            return 1
         receipt["release_approval"] = approval
         receipt["authority_sha256"] = hashlib.sha256(authority_raw.encode()).hexdigest()
         summary = "JSON receipt follows:\\n" + json.dumps(receipt, sort_keys=True, indent=2)
@@ -496,7 +532,7 @@ def main():
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
-    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as error:
+    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError, urllib.error.URLError) as error:
         # Do not print exception bodies, environment data, credentials or signed URLs.
         print("Qualification blocked: " + type(error).__name__)
         raise SystemExit(1)
