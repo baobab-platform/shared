@@ -461,15 +461,18 @@ def publish_blocked(token, pr_number, base, head, authority_raw, error):
     print("Published BLOCKED check " + str(check["id"]))
 
 
-def sweep_open_prs(token, root, authority_raw):
+def sweep_open_prs(token, root, authority_raw, pre_error=None):
     """Revoke prior successful receipts when the independent authority is no longer valid."""
-    try:
-        record = read_authority(root, authority_raw, dt.datetime.now(dt.timezone.utc))
-        verify_release_approval(token, record, root)
-        return 0
-    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError,
-            urllib.error.URLError) as error:
-        failure = error
+    if pre_error is None:
+        try:
+            record = read_authority(root, authority_raw, dt.datetime.now(dt.timezone.utc))
+            verify_release_approval(token, record, root)
+            return 0
+        except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError,
+                urllib.error.URLError) as error:
+            failure = error
+    else:
+        failure = pre_error
 
     blocked = 0
     for page in range(1, 11):
@@ -506,21 +509,39 @@ def sweep_open_prs(token, root, authority_raw):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--pr", required=True, type=int)
-    parser.add_argument("--base", required=True)
-    parser.add_argument("--head", required=True)
+    parser.add_argument("--pr", type=int)
+    parser.add_argument("--base")
+    parser.add_argument("--head")
+    parser.add_argument("--sweep", action="store_true")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
-    require(args.pr > 0, "invalid PR")
-    base, head = sha(args.base), sha(args.head)
+    event = os.environ["GITHUB_EVENT_NAME"]
     require(os.environ["GITHUB_REF"] == "refs/heads/main" and
-            os.environ["GITHUB_EVENT_NAME"] in ("workflow_dispatch", "workflow_run") and
+            event in ("workflow_dispatch", "workflow_run", "schedule") and
             os.environ["GITHUB_REPOSITORY"] == REPO and
             int(os.environ["GITHUB_REPOSITORY_ID"]) == REPO_ID and
-            git(root, "rev-parse", "HEAD").decode().strip() == os.environ["GITHUB_SHA"] == base,
+            git(root, "rev-parse", "HEAD").decode().strip() == os.environ["GITHUB_SHA"],
             "issuer must run from exact current main")
     authority_raw = os.environ.get("DEV10_QUALIFICATION_AUTHORITY", "")
     token = authenticate(os.environ.pop("DEV10_QUALIFICATION_APP_PRIVATE_KEY"))
+    try:
+        if args.sweep:
+            require(event == "schedule", "sweep is reserved for scheduled revocation checks")
+            try:
+                require(os.environ["DEV10_QUALIFICATION_APP_ID"] == str(APP_ID) and
+                        os.environ["DEV10_QUALIFICATION_INSTALLATION_ID"] == str(INSTALLATION_ID),
+                        "configured issuer identity mismatch")
+                return sweep_open_prs(token, root, authority_raw)
+            except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError,
+                    urllib.error.URLError) as error:
+                return sweep_open_prs(token, root, authority_raw, error)
+        require(event in ("workflow_dispatch", "workflow_run") and
+                isinstance(args.pr, int) and args.pr > 0 and
+                isinstance(args.base, str) and isinstance(args.head, str),
+                "exact PR inputs are required outside the scheduled sweep")
+        base, head = sha(args.base), sha(args.head)
+        require(os.environ["GITHUB_SHA"] == base,
+                "issuer must run from exact current main")
     try:
         try:
             require(os.environ["DEV10_QUALIFICATION_APP_ID"] == str(APP_ID) and
