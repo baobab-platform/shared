@@ -751,6 +751,28 @@ def evaluate(token, root, number, base, head):
     return conclusion, reason, route, evidence
 
 
+def latest_bound_run_sha(token, number, base, head):
+    """Find the latest CI test SHA for this exact PR association, even if still pending."""
+    workflow = "ci.yml"
+    path = ".github/workflows/" + workflow
+    runs = []
+    for page in range(1, 11):
+        listing = api(token, PREFIX + "/actions/workflows/" + workflow +
+                      "/runs?event=pull_request&per_page=100&page=" + str(page))
+        if page == 1:
+            require(listing["total_count"] <= 1000, "ambiguous CI workflow history")
+        runs.extend(listing["workflow_runs"])
+        if len(listing["workflow_runs"]) < 100:
+            break
+    else:
+        raise ValueError("CI workflow history exceeds bounded 1000-run search")
+    matches = [run for run in runs if run_bound(run, number, base, head, path)]
+    if not matches:
+        return None
+    run = max(matches, key=lambda item: (item["created_at"], item["id"], item["run_attempt"]))
+    return run["head_sha"]
+
+
 def upsert_qualification_check(token, pr_number, base, source_head, check_sha,
                                 conclusion, reason, receipt):
     """Maintain one issuer check on the exact commit tested by the required workflows."""
@@ -794,10 +816,19 @@ def publish_blocked(token, pr_number, base, head, authority_raw, error):
         "check_conclusion": "action_required", "reason": reason,
         "failure_class": type(error).__name__
     }
-    candidates = [head]
+    candidates = []
+    try:
+        tested_sha = latest_bound_run_sha(token, pr_number, base, head)
+        if isinstance(tested_sha, str) and re.fullmatch(r"[0-9a-f]{40}", tested_sha):
+            candidates.append(tested_sha)
+    except Exception:
+        # Check placement is best-effort; the result remains BLOCKED on a known PR SHA.
+        pass
     merge_sha = pr.get("merge_commit_sha")
-    if isinstance(merge_sha, str) and re.fullmatch(r"[0-9a-f]{40}", merge_sha) and merge_sha not in candidates:
-        candidates.append(merge_sha)
+    for candidate in (merge_sha, head):
+        if (isinstance(candidate, str) and
+                re.fullmatch(r"[0-9a-f]{40}", candidate) and candidate not in candidates):
+            candidates.append(candidate)
     existing_shas = []
     query = urllib.parse.urlencode({
         "check_name": CONTEXT, "app_id": APP_ID, "per_page": 100
@@ -810,7 +841,7 @@ def publish_blocked(token, pr_number, base, head, authority_raw, error):
                item.get("external_id", "").startswith("res02:" + str(pr_number) + ":")
                for item in listing["check_runs"]):
             existing_shas.append(candidate)
-    targets = existing_shas or [merge_sha if merge_sha in candidates else head]
+    targets = existing_shas or [candidates[0]]
     for check_sha in targets:
         check = upsert_qualification_check(
             token, pr_number, base, head, check_sha,
