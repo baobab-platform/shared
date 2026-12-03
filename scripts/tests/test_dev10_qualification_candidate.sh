@@ -25,9 +25,11 @@ assert_result fail failure success success
 assert_result fail success failure success
 assert_result fail success success failure
 
-# Non-success terminal states and incomplete evidence fail closed.
+# Non-success terminal states, unknown states and missing evidence fail closed.
 assert_result fail cancelled success success
 assert_result fail success skipped success
+assert_result fail unknown success success
+assert_result fail "" success success
 assert_result fail failure cancelled skipped
 
 echo "DEV-10 qualification candidate decision tests passed"
