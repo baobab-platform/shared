@@ -245,23 +245,45 @@ reinterpreted.
 
 Canonical JSON bytes for this profile are defined as follows:
 
-1. Reject duplicate object keys, unknown fields, floating-point numbers and
-   non-finite values. Monetary values are safe-range integers in minor units.
-   Quantities/rates are canonical decimal strings (no exponent or leading
-   plus); their declared precision is preserved.
-2. Require all string values and object keys, including nested inputs, to
+1. Parse the original UTF-8 JSON text with a parser that preserves object
+   member pairs and rejects duplicate decoded member names at every nesting
+   level. Reject duplicates before schema validation or digest calculation.
+   Ordinary parsing into a map/object is insufficient if it silently keeps
+   the first or last duplicate. Escaped spellings that decode to the same
+   name (for example \`"a"\` and \`"\\u0061"\`) are duplicates. The reference
+   entry point is \`canonical_binding_bytes(raw_json)\`, which uses this
+   rejecting parse path. JSON Schema validation after a lossy parse cannot
+   recover duplicate members.
+2. Reject unknown fields, floating-point numbers and non-finite values.
+   Monetary values are safe-range integers in minor units. Quantities/rates
+   are canonical decimal strings (no exponent or leading plus); their
+   declared precision is preserved.
+3. Require all string values and object keys, including nested inputs, to
    already be in Unicode NFC. Reject non-NFC input before sorting or
    serializing; the canonicalizer does not normalize or rewrite text.
-   Identifiers and references remain constrained by their referenced schemas.
-   Encode JSON as UTF-8, emit non-ASCII characters directly as UTF-8, use
-   JSON escapes only where required, and emit no insignificant whitespace.
-3. Sort object keys by ascending Unicode code point. Arrays are not
-   generically sorted: transaction lines are ordered by `position` then
-   `line_id`; valuation charges use the existing valuation rule
-   `component_kind` then `source_reference`; any other set-like collection
-   must name its stable sort key in this profile. A change in line position
-   changes the digest.
-4. Missing and explicit `null` are distinct. A field may be null only where
+   Reject unpaired UTF-16 surrogate code points; accepted strings must be
+   sequences of Unicode scalar values. Identifiers and references remain
+   constrained by their referenced schemas.
+4. Encode canonical JSON as UTF-8 with no byte-order mark and no insignificant
+   whitespace. Apply exactly these string escaping rules:
+   - Escape quotation mark as \`\\\"\` and reverse solidus as \`\\\\\`.
+   - Use the short escapes \`\\b\`, \`\\t\`, \`\\n\`, \`\\f\` and \`\\r\`
+     for U+0008, U+0009, U+000A, U+000C and U+000D.
+   - Encode every other U+0000–U+001F control character as lowercase-hex
+     \`\\u00xx\` with exactly four hexadecimal digits.
+   - Emit every other Unicode scalar directly as UTF-8, including non-ASCII
+     characters and U+2028/U+2029. Do not escape solidus.
+   These rules are exhaustive: no alternative valid-JSON escape spelling is
+   canonical. The three \`canonical_json_vectors\` in the shared vector file
+   cover controls, quote, reverse solidus, nested values, U+2028/U+2029 and
+   supplementary-plane Unicode.
+5. Sort object keys by ascending Unicode scalar/code-point value, not by
+   locale or UTF-16 code-unit order. Arrays are not generically sorted:
+   transaction lines are ordered by \`position\` then \`line_id\`; valuation
+   charges use the existing valuation rule \`component_kind\` then
+   \`source_reference\`; any other set-like collection must name its stable
+   sort key in this profile. A change in line position changes the digest.
+6. Missing and explicit \`null\` are distinct. A field may be null only where
    its profile explicitly permits null.
 
 For an input object `X`, compute:
@@ -323,9 +345,14 @@ version and authority reference is re-read at execution.
 The shared golden vectors are in
 `contracts/trade/v2/purchase-approval-binding.digest-vectors.json`.
 `scripts/tests/test_purchase_approval_binding.py` is the reference
-implementation for the profile and checks canonical bytes, expected digests
-and material-change invalidation. Vectors are synthetic and are not connected
-qualification evidence.
+implementation for the profile and checks canonical bytes, expected digests,
+raw-input duplicate rejection and material-change invalidation. Every
+consumer must use a duplicate-preserving/rejecting parser before schema
+validation and digest calculation; it must not accept a binding that has
+already passed through a parser that can discard duplicate object members.
+The `canonical_json_vectors` provide language-independent byte and digest
+fixtures for the normative escaping rules. Vectors are synthetic and are not
+connected qualification evidence.
 
 ### IAM challenge and proof lifecycle
 
