@@ -397,7 +397,11 @@ The shared golden vectors are in
 `contracts/trade/v2/purchase-approval-binding.digest-vectors.json`.
 `scripts/tests/test_purchase_approval_binding.py` is the reference
 implementation for the profile and checks canonical bytes, expected digests,
-raw-input duplicate rejection and material-change invalidation. Every
+raw-input duplicate rejection and material-change invalidation. Its coherence
+model first validates the outer binding and existing BuyerCommitmentValuation
+against their complete schemas (including resolved external references), then
+checks the cross-document semantic invariants; schema-invalid inputs cannot
+be treated as coherent merely because a digest can be recomputed. Every
 consumer must use a duplicate-preserving/rejecting parser before schema
 validation and digest calculation; it must not accept a binding that has
 already passed through a parser that can discard duplicate object members.
@@ -531,7 +535,8 @@ consumer adoption.
   mutations for issuer, subject, provider/BFF session, nonce, challenge,
   proof, attempt and idempotency identity.
 - **Trade runtime:** wrong tenant/Organisation/seller/Market, same initiator
-  and approver, stale approval/purchase versions, zero/multiple step-up rules,
+  and approver, non-pending/expired approval and stale approval/purchase versions,
+  zero/multiple step-up rules,
   threshold/currency/scale mismatch, valuation mismatch, expired proof,
   duplicate proof, idempotency-key reuse with changed binding, concurrent
   approval attempts, rollback at every write boundary and lost-response
