@@ -128,7 +128,7 @@ class AcceptedV23Governance(unittest.TestCase):
         self.assertIn("**Shared is an accountable owner**", adr)
         self.assertIn("PR #478's approval review", adr)
         self.assertIn("Required evidence before dependent implementation", adr)
-        for owner in ("Shared", "CMS", "Control Plane (CP)", "IAM", "ZuriBeans"):
+        for owner in ("**Shared — contract authority**", "CMS", "Control Plane (CP)", "IAM", "ZuriBeans"):
             with self.subTest(owner=owner):
                 self.assertIn(f"| {owner} |", adr)
         for requirement in (
