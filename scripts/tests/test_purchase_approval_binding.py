@@ -620,11 +620,21 @@ class PurchaseApprovalBindingTests(unittest.TestCase):
                     replay_disposition(vector["existing"], vector["incoming"]),
                 )
 
-    def test_canonicalizer_rejects_float_and_non_nfc_text(self):
+    def test_canonicalizer_rejects_float(self):
         with self.assertRaises(ValueError):
             canonical_bytes({"amount": 1.5})
-        with self.assertRaises(ValueError):
-            canonical_bytes({"label": "e\u0301"})
+
+    def test_canonicalizer_requires_pre_normalized_text(self):
+        for vector in VECTORS["canonical_text_vectors"]:
+            with self.subTest(vector=vector["name"]):
+                if "error" in vector:
+                    with self.assertRaisesRegex(ValueError, vector["error"]):
+                        canonical_bytes(vector["input"])
+                else:
+                    self.assertEqual(
+                        bytes.fromhex(vector["expected_utf8_hex"]),
+                        canonical_bytes(vector["input"]),
+                    )
 
 
 if __name__ == "__main__":

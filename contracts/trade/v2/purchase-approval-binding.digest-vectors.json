@@ -3,13 +3,35 @@
   "canonicalization": {
     "algorithm": "canonical-json-v1",
     "object_keys": "ascending Unicode code point",
-    "text": "Unicode NFC; UTF-8; compact JSON; no insignificant whitespace",
+    "text": "Require Unicode NFC in all keys and string values; reject non-NFC input without normalization; UTF-8; compact JSON",
     "numbers": "safe-range integers only; no floating point",
     "transaction_lines": "position ascending, then line_id ascending",
     "valuation_components": "component_kind ascending, then source_reference ascending",
     "hash": "SHA-256",
     "domain_input": "UTF8(domain) || 0x00 || canonical_bytes"
   },
+  "canonical_text_vectors": [
+    {
+      "name": "composed-key-and-value",
+      "input": {"\u00e9": ["caf\u00e9"]},
+      "expected_utf8_hex": "7b22c3a9223a5b22636166c3a9225d7d"
+    },
+    {
+      "name": "decomposed-value",
+      "input": {"\u00e9": ["cafe\u0301"]},
+      "error": "digest strings must be Unicode NFC"
+    },
+    {
+      "name": "decomposed-key",
+      "input": {"e\u0301": ["caf\u00e9"]},
+      "error": "digest object keys must be NFC strings"
+    },
+    {
+      "name": "would-collide-if-normalized",
+      "input": {"\u00e9": 1, "e\u0301": 2},
+      "error": "digest object keys must be NFC strings"
+    }
+  ],
   "nonce_vector": {
     "raw_base64url": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
     "sha256": "sha256:630dcd2966c4336691125448bbb25b4ff412a49c732db2c8abc1b8581bd710dd"

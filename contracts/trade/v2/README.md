@@ -249,10 +249,12 @@ Canonical JSON bytes for this profile are defined as follows:
    non-finite values. Monetary values are safe-range integers in minor units.
    Quantities/rates are canonical decimal strings (no exponent or leading
    plus); their declared precision is preserved.
-2. Normalize string values to Unicode NFC. Identifiers and references remain
-   constrained by their referenced schemas. Encode JSON as UTF-8, emit
-   non-ASCII characters directly as UTF-8, use JSON escapes only where
-   required, and emit no insignificant whitespace.
+2. Require all string values and object keys, including nested inputs, to
+   already be in Unicode NFC. Reject non-NFC input before sorting or
+   serializing; the canonicalizer does not normalize or rewrite text.
+   Identifiers and references remain constrained by their referenced schemas.
+   Encode JSON as UTF-8, emit non-ASCII characters directly as UTF-8, use
+   JSON escapes only where required, and emit no insignificant whitespace.
 3. Sort object keys by ascending Unicode code point. Arrays are not
    generically sorted: transaction lines are ordered by `position` then
    `line_id`; valuation charges use the existing valuation rule
