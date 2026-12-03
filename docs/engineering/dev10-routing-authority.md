@@ -1,3 +1,5 @@
+<!-- Integration boundary: inactive until separately authorised commissioning. -->
+
 # DEV-10 routing authority proposal
 
 ADR-SHARED-047 RES-02. Proposed for independent review. Enforcement remains inactive. The current source-matrix and repository engineering checks continue to run.
@@ -52,7 +54,7 @@ GitHub documents the status check context and integration ID in its [repository 
 
 ## Non-secret Environment custody witness
 
-The job-level `environment: dev10-qualification` declaration is necessary but does not prove the effective GitHub secret scopes or deployment protections. Before merge, collect a configuration-layer witness without reading or exposing any secret value:
+The job-level `environment: dev10-qualification` declaration is necessary but does not prove the effective GitHub secret scopes or deployment protections. Before operational commissioning, collect a configuration-layer witness without reading or exposing any secret value:
 
 1. Run `python3 scripts/audit_dev10_environment_custody.py --expected-reviewer <independent-reviewer-login>` from the reviewed Shared branch.
 2. Supply `GH_TOKEN` through the process environment. The token must be authorised to read this repository's Actions Environment and repository secret metadata, and the organisation's Actions secret metadata. The organisation-level endpoint may require organisation administration access; a 403 or incomplete response is **UNVERIFIED**, not evidence that the organisation secret is absent.
@@ -61,3 +63,8 @@ The job-level `environment: dev10-qualification` declaration is necessary but do
 5. If any API scope is unavailable, rerun with an appropriately authorised read-only administrative identity. Do not infer absence from a permission error, create/rotate the key, change App permissions, or weaken Environment protection to make the audit pass.
 
 The script is read-only and does not modify Environment settings, secrets, branch rules, workflows or App installation. Its result is a point-in-time configuration witness, not proof that a particular workflow run received the key. The workflow's job-level Environment binding and the Environment's required-reviewer gate remain separate, required controls. Attach the witness to the exact PR head and repeat it after any relevant configuration change.
+
+
+## Inactive integration boundary (Platform Owner decision, 3 December 2026)
+
+PR #494 integrates code and tests only. The issuer definition is retained at `docs/engineering/templates/dev10-qualification-issuer.yml`, outside `.github/workflows`; GitHub Actions cannot dispatch it there. No credential-bearing issuer execution is authorised. The template retains future triggers for review, not activation. Commissioning must restore an executable workflow and update the protected digest bundle, initially use manual dispatch only, collect live custody evidence, obtain fresh independent approval, and verify live App issuance and adversarial behaviour. Automatic reconciliation and mandatory enforcement require separate qualification. Existing five checks remain unchanged. See #475 and the Platform Owner decision on #494.
