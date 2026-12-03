@@ -12,7 +12,15 @@ Use a dedicated check issuer whose credentials are unavailable to consumer jobs.
 
 The `dev10-qualification` GitHub Environment is the protected registry of authorised release approvers, not a per-PR deployment gate. It must list the independent release approver as a required reviewer, prevent self-review, and be restricted to protected branches. The authority record's `approver` must match that configured reviewer. Its `approval_reference` identifies the exact review on a merged Shared PR. Before issuing any result, the evaluator verifies that review through GitHub: the reviewer must be the configured user, must not be the evaluator PR author, must have approved the exact evaluator commit, and the review body must contain `RES-02-EVALUATOR-APPROVAL`, the exact `evaluator_commit`, and the exact `policy_sha256`. The review timestamp must fall within the authority's effective period. The merged PR and merge commit must be reachable from current protected `main`, and the current evaluator/workflow/test files must still match the approved digest bundle. A populated approver string or approval-reference field alone is not evidence of approval.
 
-The issuer does not require a new human approval for each PR qualification run. The dedicated App private key is held as a repository Actions secret and is only exposed to this workflow on protected `main`; the workflow does not use the approver registry as a deployment gate.
+The approval review body must contain these exact lines (with the approved values):
+
+```text
+RES-02-EVALUATOR-APPROVAL
+evaluator_commit: <40-character commit SHA>
+policy_sha256: <64-character SHA-256>
+```
+
+The issuer does not require a new human approval for each PR qualification run. It is triggered automatically after the required Foundation, Canonical CI, DEV-10 and (where applicable) Experience workflows complete; a manual exact-PR dispatch remains available for controlled re-evaluation. The issuer re-reads the newest exact-base/head run for every required workflow and blocks if a newer run is pending, if the PR base moved, or if the PR head changed. The dedicated App private key is held as a repository Actions secret and is only exposed to this workflow on protected `main`; the workflow does not use the approver registry as a deployment gate.
 
 The protected workflow must execute from the exact current `main` commit, and its run identity must match the workflow path, repository, event and attempt. It verifies the dedicated App identity, live installation permissions and repository-scoped installation token before evaluating. The approval digest bundle covers the issuer, classifier, issuer workflow, required Foundation/Canonical CI/DEV-10/Experience workflow definitions and issuer/classifier tests. Before consuming any PR check run, the evaluator compares the PR diff with that protected bundle; a PR that changes any of those inputs receives `BLOCKED` and cannot use checks produced by its own modified workflow. Such changes require independent review and a fresh authority approval after merge. A checkout failure, incomplete history, ambiguous ancestry, missing policy or expired/revoked authority cannot remove an obligation.
 
