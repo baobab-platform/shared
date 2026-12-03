@@ -574,6 +574,49 @@ class PurchaseApprovalBindingTests(unittest.TestCase):
         self.assertFalse(valuation_reconciles(changed_reference, TRANSACTION))
         self.assertFalse(coherent(BINDING, changed_reference, TRANSACTION, checked_at=CHECKED_AT))
 
+    def test_valuation_crosswalk_handles_exact_fractional_minor_units_and_rejects_rounding(self):
+        purchase = copy.deepcopy(TRANSACTION)
+        line = purchase["lines"][0]
+        line["quantity"] = "0.5"
+        line["unit_price_minor"] = 200
+
+        valuation = copy.deepcopy(VALUATION)
+        merchandise = next(
+            component for component in valuation["components"]
+            if component["component_kind"] == "MERCHANDISE"
+            and component["source_reference"] == line["line_id"]
+        )
+        merchandise["amount_minor"] = 100
+        valuation["valuation_digest"] = valuation_digest(valuation)
+        self.assertTrue(valuation_reconciles(valuation, purchase))
+
+        purchase["lines"][0]["quantity"] = "0.333"
+        purchase["lines"][0]["unit_price_minor"] = 100
+        self.assertFalse(valuation_reconciles(valuation, purchase))
+
+    def test_step_up_comparison_has_exact_threshold_boundary_semantics(self):
+        for comparison, expected in (("ABOVE", False), ("AT_OR_ABOVE", True)):
+            with self.subTest(comparison=comparison):
+                authority = copy.deepcopy(AUTHORITY)
+                authority["step_up_rule"]["threshold_minor"] = BINDING["amount_minor"]
+                authority["step_up_rule"]["comparison"] = comparison
+
+                authentication = copy.deepcopy(AUTHENTICATION)
+                authentication["authority_digest"] = authority_digest(authority)
+
+                binding = copy.deepcopy(BINDING)
+                binding["step_up_rule"] = copy.deepcopy(authority["step_up_rule"])
+                binding["authority_digest"] = authentication["authority_digest"]
+                binding["authentication_binding"] = authentication_binding(authentication)
+
+                self.assertEqual(
+                    expected,
+                    coherent(
+                        binding, VALUATION, TRANSACTION, checked_at=CHECKED_AT,
+                        authority_input=authority, authentication_input=authentication,
+                    ),
+                )
+
     def test_closed_versioned_shape_and_supported_purchase_sources(self):
         Draft202012Validator.check_schema(SCHEMA)
         self.assertTrue(VALIDATOR.is_valid(BINDING))
