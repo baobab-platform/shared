@@ -445,6 +445,19 @@ VALUATION = {
 }
 VALUATION["valuation_digest"] = valuation_digest(VALUATION)
 
+# The authentication preimage binds the exact valuation profile fixture used
+# by this conformance case; the independent golden vector above remains fixed.
+AUTHENTICATION = copy.deepcopy(AUTHENTICATION)
+AUTHENTICATION.update({
+    "transaction_digest": TRANSACTION_VECTOR["expected_digest"],
+    "authority_digest": AUTHORITY_VECTOR["expected_digest"],
+    "valuation_id": VALUATION["valuation_id"],
+    "valuation_digest": VALUATION["valuation_digest"],
+    "amount_minor": VALUATION["buyer_commitment_amount_minor"],
+    "currency": VALUATION["currency"],
+    "currency_scale": TRANSACTION["currency"]["scale"],
+})
+
 BINDING = {
     "operation": "trade.purchase-approval.decide",
     "iam_assurance_operation": AUTHENTICATION["iam_assurance_operation"],
@@ -454,7 +467,7 @@ BINDING = {
     "idempotency_key": AUTHENTICATION["idempotency_key"],
     "challenge": AUTHENTICATION["challenge"],
     "proof": AUTHENTICATION["proof"],
-    "authentication_binding": AUTHENTICATION_VECTOR["expected_digest"],
+    "authentication_binding": authentication_binding(AUTHENTICATION),
     "approver_principal_id": AUTHORITY["approver_principal_id"],
     "initiator_principal_id": AUTHORITY["initiator_principal_id"],
     "approver_role_revision": AUTHORITY["approver_role_revision"],
@@ -519,6 +532,10 @@ class PurchaseApprovalBindingTests(unittest.TestCase):
             authority_digest(malformed)
         malformed = copy.deepcopy(AUTHENTICATION)
         malformed["challenge"]["unexpected"] = "not-permitted"
+        with self.assertRaisesRegex(ValueError, "invalid AuthenticationFactsV1"):
+            authentication_binding(malformed)
+        malformed = copy.deepcopy(AUTHENTICATION)
+        malformed["iam_assurance_operation"] = "A2_SESSION"
         with self.assertRaisesRegex(ValueError, "invalid AuthenticationFactsV1"):
             authentication_binding(malformed)
         malformed = copy.deepcopy(AUTHENTICATION)
@@ -756,7 +773,6 @@ class PurchaseApprovalBindingTests(unittest.TestCase):
         mutations = (
             ("issuer", "issuer", "https://iam-other.example.test"),
             ("subject", "subject", "sub_other"),
-            ("IAM assurance operation", "iam_assurance_operation", "A2_SESSION"),
             ("provider session", "provider_session_binding", "sha256:" + "3" * 64),
             ("BFF session", "bff_session_binding", "sha256:" + "4" * 64),
             ("attempt", "attempt_id", "019a0915-a8c0-7000-8000-000000000005"),
