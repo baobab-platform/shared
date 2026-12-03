@@ -785,7 +785,8 @@ def sweep_open_prs(token, root, authority_raw, pre_error=None):
     for page in range(1, 11):
         pulls = api(token, PREFIX + "/pulls?state=open&per_page=100&page=" + str(page))
         for pr in pulls:
-            if (pr.get("base", {}).get("ref") != "main" or
+            if (pr.get("state", "open") != "open" or
+                    pr.get("base", {}).get("ref") != "main" or
                     pr.get("base", {}).get("repo", {}).get("id") != REPO_ID or
                     pr.get("head", {}).get("repo", {}).get("id") != REPO_ID):
                 continue
