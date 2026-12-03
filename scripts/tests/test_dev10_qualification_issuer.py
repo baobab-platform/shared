@@ -174,6 +174,55 @@ class WorkflowFailureContractTests(unittest.TestCase):
             "cancelled", "failure", "failure"))
 
 
+class CandidateAggregateLogTests(unittest.TestCase):
+    def test_candidate_log_must_show_exact_component_results_and_execution(self):
+        job = {
+            "conclusion": "failure",
+            "steps": [{
+                "name": "Evaluate existing DEV-10 evidence without granting authority",
+                "conclusion": "failure"
+            }]
+        }
+        log = "\n".join([
+            "source-matrix=failure",
+            "independent-regressions=success",
+            "private-consumer=success",
+            "::error::DEV-10 evidence incomplete or unsuccessful; no qualification granted"
+        ])
+        self.assertTrue(issuer.candidate_aggregate_log_matches(
+            job, "failure", "success", "success", "failure", log))
+        self.assertFalse(issuer.candidate_aggregate_log_matches(
+            job, "success", "success", "success", "failure", log))
+        self.assertFalse(issuer.candidate_aggregate_log_matches(
+            job, "failure", "failure", "success", "failure", log))
+        skipped = {"conclusion": "failure", "steps": [{
+            "name": "Evaluate existing DEV-10 evidence without granting authority",
+            "conclusion": "skipped"
+        }]}
+        self.assertFalse(issuer.candidate_aggregate_log_matches(
+            skipped, "failure", "success", "success", "failure", log))
+
+    def test_success_candidate_log_requires_explicit_candidate_only_message(self):
+        job = {
+            "conclusion": "success",
+            "steps": [{
+                "name": "Evaluate existing DEV-10 evidence without granting authority",
+                "conclusion": "success"
+            }]
+        }
+        log = "\n".join([
+            "source-matrix=success",
+            "independent-regressions=success",
+            "private-consumer=success",
+            "DEV-10 evidence aggregate passed; candidate only, not protected applicability or programme acceptance"
+        ])
+        self.assertTrue(issuer.candidate_aggregate_log_matches(
+            job, "success", "success", "success", "success", log))
+        self.assertFalse(issuer.candidate_aggregate_log_matches(
+            job, "success", "success", "success", "success", log.replace(
+                "candidate only, not protected applicability or programme acceptance", "passed")))
+
+
 class CandidateAggregateTests(unittest.TestCase):
     def test_candidate_result_must_match_all_component_jobs(self):
         self.assertTrue(issuer.candidate_aggregate_consistent(
