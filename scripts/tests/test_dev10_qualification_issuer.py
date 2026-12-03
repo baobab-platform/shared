@@ -251,8 +251,7 @@ class CandidateAggregateTests(unittest.TestCase):
 class WorkflowDispatchTests(unittest.TestCase):
     def test_workflow_run_passes_associated_pr_source_head(self):
         root = Path(__file__).resolve().parents[2]
-        workflow = (root / ".github" / "workflows" /
-                    "dev10-qualification-issuer.yml").read_text()
+        workflow = (root / "docs/engineering/templates/dev10-qualification-issuer.yml").read_text()
         self.assertIn(
             "HEAD_SHA: ${{ inputs.head || github.event.workflow_run.pull_requests[0].head.sha }}",
             workflow)
@@ -937,7 +936,8 @@ class DecisionTests(unittest.TestCase):
 class IssuerWorkflowCustodyTests(unittest.TestCase):
     def test_issuer_job_uses_protected_environment_for_app_private_key(self):
         root = Path(__file__).resolve().parents[2]
-        workflow = (root / ".github/workflows/dev10-qualification-issuer.yml").read_text()
+        workflow = (root / "docs/engineering/templates/dev10-qualification-issuer.yml").read_text()
+        self.assertFalse((root / ".github/workflows/dev10-qualification-issuer.yml").exists())
         self.assertRegex(workflow, r"(?m)^    environment: dev10-qualification$")
         self.assertIn("DEV10_QUALIFICATION_APP_PRIVATE_KEY: ${{ secrets.DEV10_QUALIFICATION_APP_PRIVATE_KEY }}", workflow)
         self.assertNotIn("environment: ${{", workflow)
