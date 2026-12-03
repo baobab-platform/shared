@@ -594,7 +594,8 @@ def approved_files(root):
     paths = set(FILES)
     tracked = git(root, "ls-files", "-z", "--", ".github/workflows",
                   ".github/actions", ".github/foundation-tests", ".baobab",
-                  "scripts/codespaces")
+                  "scripts/codespaces", "fixtures/dev10-private-consumer")
+    paths.add(".node-version")
     paths.update(item.decode("utf-8", errors="surrogateescape")
                  for item in tracked.split(bytes([0])) if item)
     return tuple(sorted(paths))
@@ -622,9 +623,9 @@ def changed_protected_inputs(paths):
     """Return issuer inputs and all workflow/action definitions changed by a PR."""
     return sorted(
         path for path in set(paths)
-        if path in FILES or path.startswith((".github/workflows/", ".github/actions/",
-                                                  ".github/foundation-tests/", ".baobab/",
-                                                  "scripts/codespaces/"))
+        if path in FILES or path == ".node-version" or path.startswith(
+            (".github/workflows/", ".github/actions/", ".github/foundation-tests/",
+             ".baobab/", "scripts/codespaces/", "fixtures/dev10-private-consumer/"))
     )
 
 
