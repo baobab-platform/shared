@@ -72,6 +72,10 @@ The continuation cursor MUST be opaque to the caller and bound to at least:
 
 A cursor from a different context or query MUST be rejected. Repeated pages MUST NOT duplicate or omit records within the documented snapshot semantics. The contract must specify cursor expiry and the response for an expired cursor.
 
+The proposed continuation profile fixes the effective time, canonical filters, sort order, page size, publication mode and winning canonical representations for the traversal. Canonical filter encoding MUST define equivalent inputs and reject unknown or ambiguous parameters. Every continuation revalidates the caller's current authority. If the snapshot cannot be served within the current visibility rules, the provider MUST refuse the continuation and require a fresh listing. It MUST refuse tampered, expired or mismatched cursors without silently starting a new traversal.
+
+Reusable public responses MUST vary by every effective context and query dimension, including tenant, LegalEntity, Digital Estate, Market, locale, effective time, content key, normalized filters, order, page size, cursor and contract version. If the cache cannot represent these dimensions safely, use `no-store`. Preview responses are always `no-store` and separately authorised, including when following a cursor.
+
 ## 5. Editorial taxonomy and content-specific schemas
 
 The generic list response MUST NOT assume that free-text `topics`, content-type labels, slugs or Payload local IDs are canonical taxonomy identities.
@@ -99,7 +103,7 @@ The accepted contract MUST preserve:
 - no direct CMS database access from an estate;
 - no public exposure of draft, unpublished or out-of-market content.
 
-Negative tests are mandatory for cross-tenant context, mismatched market/locale claims, missing or invalid context, unauthorised preview, tampered/expired cursor, unsupported filters, ambiguous inheritance, duplicate canonical identities and pagination boundary errors.
+Negative tests are mandatory for cross-tenant context, mismatched market/locale claims, missing or invalid context, unauthorised preview, preview cache leakage, cross-context cursor replay, tampered/expired cursor, unsupported filters, ambiguous inheritance, duplicate canonical identities, unpublished or out-of-market disclosure and pagination boundary errors. Provider and estate qualification must demonstrate the same visibility rules for results, category facets and sitemap eligibility.
 
 ## 7. Alternatives considered
 
