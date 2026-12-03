@@ -13,8 +13,10 @@ Shared's current project contract is Node `24.21.0` (`.node-version`),
 Node engine `>=24`, pnpm `11.24.0` (`packageManager`), and Turbo
 `2.11.10`. The Shared `frontend` profile requires Node, pnpm, GitHub CLI
 and Turbo; the profile catalogue's minimum provider release is `1.4.4`.
-The v1.4.4 frontend digest is the previously published image selected by the
-current consumer snapshot. ADR-SHARED-047 permits restoration to v1.4.4 only
+The v1.4.4 frontend digest is the previously published image recorded in the
+Shared row of the DEV-10 toolchain read-model snapshot (observed 2026-11-02);
+that historical record is not fresh runtime evidence. ADR-SHARED-047 permits
+restoration to v1.4.4 only
 as a bounded continuity measure with appropriate evidence; it does not treat
 an old publication as indefinite security approval. The v1.5.1 candidate is
 not promoted here because its exact provider and consumer evidence has not
