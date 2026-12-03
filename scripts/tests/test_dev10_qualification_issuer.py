@@ -190,54 +190,116 @@ class CandidateAggregateTests(unittest.TestCase):
 
 
 class TerminalEvidenceTests(unittest.TestCase):
-    def test_jobs_for_rejects_nonterminal_workflow_conclusion(self):
-        from unittest.mock import patch
-        head = "b" * 40
-        run = {"id": 1, "created_at": "2026-12-03T05:00:00Z",
-               "status": "completed", "conclusion": "cancelled", "run_attempt": 1,
-               "path": ".github/workflows/ci.yml", "event": "pull_request",
-               "head_sha": head}
-        listing = {"total_count": 1, "workflow_runs": [run]}
-        with patch.object(issuer, "api", return_value=listing), \
-             patch.object(issuer, "run_bound", return_value=True):
-            with self.assertRaises(ValueError):
-                issuer.jobs_for("token", 501, "a" * 40, head, "ci.yml")
+    def make_run(self, conclusion="success", created="2026-12-03T05:00:00Z", attempt=1):
+        source_head, run_head, base = "b" * 40, "c" * 40, "a" * 40
+        association = {
+            "number": 501,
+            "base": {"ref": "main", "sha": base, "repo": {"id": issuer.REPO_ID}},
+            "head": {"ref": "feature", "sha": source_head, "repo": {"id": issuer.REPO_ID}}
+        }
+        return {
+            "id": 1, "created_at": created, "status": "completed",
+            "conclusion": conclusion, "run_attempt": attempt,
+            "path": ".github/workflows/ci.yml", "event": "pull_request",
+            "head_sha": run_head, "repository": {"id": issuer.REPO_ID},
+            "head_repository": {"id": issuer.REPO_ID},
+            "pull_requests": [association]
+        }
 
-    def test_jobs_for_preserves_terminal_run_and_job_evidence(self):
+    def test_run_binding_keeps_source_and_top_level_run_sha_distinct(self):
+        run = self.make_run()
+        self.assertNotEqual(run["head_sha"], run["pull_requests"][0]["head"]["sha"])
+        self.assertTrue(issuer.run_bound(
+            run, 501, "a" * 40, "b" * 40, ".github/workflows/ci.yml"))
+        self.assertFalse(issuer.run_bound(
+            run, 502, "a" * 40, "b" * 40, ".github/workflows/ci.yml"))
+        self.assertFalse(issuer.run_bound(
+            run, 501, "d" * 40, "b" * 40, ".github/workflows/ci.yml"))
+        self.assertFalse(issuer.run_bound(
+            run, 501, "a" * 40, "d" * 40, ".github/workflows/ci.yml"))
+        fork = dict(run, head_repository={"id": 999})
+        self.assertFalse(issuer.run_bound(
+            fork, 501, "a" * 40, "b" * 40, ".github/workflows/ci.yml"))
+        self.assertFalse(issuer.run_bound(
+            run, 501, "a" * 40, "b" * 40, ".github/workflows/other.yml"))
+
+    def test_jobs_for_selects_by_pr_association_not_top_level_sha(self):
         from unittest.mock import patch
-        head = "b" * 40
-        run = {"id": 1, "created_at": "2026-12-03T05:00:00Z",
-               "status": "completed", "conclusion": "success", "run_attempt": 1,
-               "path": ".github/workflows/ci.yml", "event": "pull_request",
-               "head_sha": head}
+        run = self.make_run()
         workflow_listing = {"total_count": 1, "workflow_runs": [run]}
         job = {"id": 2, "name": "Canonical CI / Result", "run_id": 1,
-               "head_sha": head, "status": "completed", "run_attempt": 1,
+               "head_sha": run["head_sha"], "status": "completed", "run_attempt": 1,
                "conclusion": "success"}
         jobs_listing = {"total_count": 1, "jobs": [job]}
-        with patch.object(issuer, "api", side_effect=[workflow_listing, jobs_listing]), \
-             patch.object(issuer, "run_bound", return_value=True):
-            actual_run, jobs = issuer.jobs_for("token", 501, "a" * 40, head, "ci.yml")
-        self.assertEqual(actual_run["conclusion"], "success")
-        self.assertEqual(jobs["Canonical CI / Result"]["conclusion"], "success")
-        self.assertEqual(issuer.workflow_receipt(actual_run)["run_id"], 1)
-        self.assertEqual(issuer.workflow_receipt(actual_run)["conclusion"], "success")
+        calls = []
+        def fake_api(token, path, method="GET", payload=None):
+            calls.append(path)
+            return workflow_listing if "/actions/workflows/" in path else jobs_listing
+        with patch.object(issuer, "api", side_effect=fake_api):
+            actual_run, jobs = issuer.jobs_for("token", 501, "a" * 40, "b" * 40, "ci.yml")
+        self.assertNotIn("head_sha=", calls[0])
+        self.assertEqual(actual_run["head_sha"], "c" * 40)
+        self.assertEqual(jobs["Canonical CI / Result"]["source_head_sha"], "b" * 40)
+        self.assertEqual(jobs["Canonical CI / Result"]["workflow_run_head_sha"], "c" * 40)
+        receipt = issuer.workflow_receipt(actual_run, "a" * 40, "b" * 40)
+        self.assertEqual(receipt["workflow_run_head_sha"], "c" * 40)
+        self.assertEqual(receipt["source_head_sha"], "b" * 40)
+        self.assertEqual(receipt["base_sha"], "a" * 40)
 
-    def test_checked_job_binds_check_run_id_and_conclusion(self):
+    def test_jobs_for_rejects_nonterminal_workflow_conclusion(self):
         from unittest.mock import patch
-        head = "b" * 40
-        job = {"id": 2, "name": "Canonical CI / Result", "conclusion": "success"}
+        run = self.make_run(conclusion="cancelled")
+        listing = {"total_count": 1, "workflow_runs": [run]}
+        with patch.object(issuer, "api", return_value=listing):
+            with self.assertRaises(ValueError):
+                issuer.jobs_for("token", 501, "a" * 40, "b" * 40, "ci.yml")
+
+    def test_jobs_for_does_not_fall_back_to_older_success_when_newer_run_pending(self):
+        from unittest.mock import patch
+        older = self.make_run(conclusion="success", created="2026-12-03T04:00:00Z")
+        newer = self.make_run(conclusion=None, created="2026-12-03T05:30:00Z")
+        newer["status"] = "in_progress"
+        listing = {"total_count": 2, "workflow_runs": [older, newer]}
+        with patch.object(issuer, "api", return_value=listing):
+            with self.assertRaises(ValueError):
+                issuer.jobs_for("token", 501, "a" * 40, "b" * 40, "ci.yml")
+
+    def test_jobs_for_rejects_stale_attempt(self):
+        from unittest.mock import patch
+        run = self.make_run(attempt=2)
+        workflow_listing = {"total_count": 1, "workflow_runs": [run]}
+        stale_job = {"id": 2, "name": "Canonical CI / Result", "run_id": 1,
+                     "head_sha": run["head_sha"], "status": "completed",
+                     "run_attempt": 1, "conclusion": "success"}
+        jobs_listing = {"total_count": 1, "jobs": [stale_job]}
+        with patch.object(issuer, "api", side_effect=[workflow_listing, jobs_listing]):
+            with self.assertRaises(ValueError):
+                issuer.jobs_for("token", 501, "a" * 40, "b" * 40, "ci.yml")
+
+    def test_checked_job_binds_check_run_id_sha_and_conclusion(self):
+        from unittest.mock import patch
+        source_head, run_head = "b" * 40, "c" * 40
+        job = {"id": 2, "name": "Canonical CI / Result", "conclusion": "success",
+               "source_head_sha": source_head, "workflow_run_head_sha": run_head,
+               "head_sha": run_head, "run_attempt": 1, "workflow_run_attempt": 1}
         check = {"id": 2, "app": {"id": issuer.ACTIONS_ID}, "name": job["name"],
-                 "head_sha": head, "status": "completed", "conclusion": "success"}
+                 "head_sha": run_head, "status": "completed", "conclusion": "success"}
         with patch.object(issuer, "api", return_value=check):
-            result = issuer.checked_job("token", {job["name"]: job}, job["name"], head)
+            result = issuer.checked_job(
+                "token", {job["name"]: job}, job["name"], source_head)
         self.assertEqual(result["check_run_id"], 2)
         self.assertEqual(result["check_conclusion"], "success")
 
-        check["conclusion"] = "failure"
-        with patch.object(issuer, "api", return_value=check):
-            with self.assertRaises(ValueError):
-                issuer.checked_job("token", {job["name"]: job}, job["name"], head)
+        for change in (
+            {"head_sha": source_head},
+            {"conclusion": "failure"},
+            {"app": {"id": 999}}
+        ):
+            invalid = dict(check, **change)
+            with patch.object(issuer, "api", return_value=invalid):
+                with self.assertRaises(ValueError):
+                    issuer.checked_job(
+                        "token", {job["name"]: job}, job["name"], source_head)
 
 
 class CheckPublicationTests(unittest.TestCase):
