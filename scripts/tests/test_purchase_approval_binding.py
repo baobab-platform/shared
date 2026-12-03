@@ -545,7 +545,7 @@ class PurchaseApprovalBindingTests(unittest.TestCase):
 
     def test_binding_matches_complete_valuation_and_separate_actors(self):
         self.assertTrue(coherent(BINDING, VALUATION, TRANSACTION))
-        self.assertEqual([], VALUATION_VALIDATOR.iter_errors(VALUATION))
+        self.assertEqual([], list(VALUATION_VALIDATOR.iter_errors(VALUATION)))
         self.assertEqual(466000, VALUATION["buyer_commitment_amount_minor"])
         self.assertEqual(BINDING["amount_minor"], VALUATION["buyer_commitment_amount_minor"])
 
