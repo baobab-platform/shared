@@ -32,7 +32,7 @@ FILES = (
     "scripts/dev10_qualification_issuer.py",
     "scripts/check_dev10_matrix.py",
     "scripts/dev10_qualification_candidate.sh",
-    ".github/workflows/dev10-qualification-issuer.yml",
+    "docs/engineering/templates/dev10-qualification-issuer.yml",
     "docs/engineering/dev10-routing-authority.md",
     ".github/workflows/foundation.yml",
     ".github/workflows/ci.yml",
