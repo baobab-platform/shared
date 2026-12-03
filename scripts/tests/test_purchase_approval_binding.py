@@ -142,20 +142,50 @@ def instant(value):
     return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
-def coherent(binding, valuation, transaction_input):
+def valid_proof_window(challenge, proof, checked_at):
+    issued = instant(challenge["issued_at"])
+    challenge_expires = instant(challenge["expires_at"])
+    authenticated = instant(proof["authenticated_at"])
+    proof_expires = instant(proof["expires_at"])
+    return (
+        issued < challenge_expires <= issued + timedelta(seconds=90)
+        and issued <= authenticated < challenge_expires
+        and authenticated < proof_expires <= authenticated + timedelta(seconds=30)
+        and authenticated <= checked_at < proof_expires
+    )
+
+
+def coherent(binding, valuation, transaction_input, *, checked_at):
     if binding["digest_profile"] != PROFILE:
         return False
     if binding["approval_id"] != AUTHORITY["approval_id"]:
         return False
     if binding["approval_revision"] != AUTHORITY["approval_revision"]:
         return False
-    if binding["authority_digest"] != AUTHORITY_VECTOR["expected_digest"]:
+    if binding["authority_digest"] != authority_digest(AUTHORITY):
         return False
-    if binding["authentication_binding"] != AUTHENTICATION_VECTOR["expected_digest"]:
+    if binding["authentication_binding"] != authentication_binding(AUTHENTICATION):
+        return False
+    # AUTHENTICATION represents independently authenticated IAM fixture facts.
+    # A matching digest alone does not bind the copy of these facts on the wire.
+    for key in (
+        "operation", "iam_assurance_operation", "attempt_id", "idempotency_key",
+        "challenge", "proof", "transaction_digest", "authority_digest",
+        "valuation_id", "valuation_digest", "amount_minor", "currency", "currency_scale",
+    ):
+        if binding[key] != AUTHENTICATION[key]:
+            return False
+    if binding["purchase"] != transaction_input["purchase"]:
+        return False
+    if binding["transaction_digest"] != transaction_digest(transaction_input):
+        return False
+    if binding["valuation_digest"] != valuation_digest(valuation):
         return False
     for binding_key, authority_key in (
         ("approval_policy_revision", "approval_policy_revision"),
         ("approver_role_revision", "approver_role_revision"),
+        ("approver_principal_id", "approver_principal_id"),
+        ("initiator_principal_id", "initiator_principal_id"),
         ("tenant_id", "tenant_id"),
         ("seller_legal_entity_id", "seller_legal_entity_id"),
         ("canonical_organisation_id", "canonical_organisation_id"),
@@ -211,21 +241,7 @@ def coherent(binding, valuation, transaction_input):
     if comparison == "AT_OR_ABOVE" and not amount >= threshold:
         return False
 
-    challenge_issued = instant(binding["challenge"]["issued_at"])
-    challenge_expires = instant(binding["challenge"]["expires_at"])
-    proof_authenticated = instant(binding["proof"]["authenticated_at"])
-    proof_expires = instant(binding["proof"]["expires_at"])
-    if challenge_expires <= challenge_issued:
-        return False
-    if challenge_expires > challenge_issued + timedelta(seconds=90):
-        return False
-    if not challenge_issued <= proof_authenticated < challenge_expires:
-        return False
-    if proof_expires <= proof_authenticated:
-        return False
-    if proof_expires > proof_authenticated + timedelta(seconds=30):
-        return False
-    return True
+    return valid_proof_window(binding["challenge"], binding["proof"], checked_at)
 
 
 def replay_disposition(existing, incoming):
@@ -269,6 +285,7 @@ VALUATION_VECTOR = next(v for v in VECTORS["vectors"] if v["name"] == "buyer-com
 TRANSACTION = TRANSACTION_VECTOR["input"]
 AUTHORITY = AUTHORITY_VECTOR["input"]
 AUTHENTICATION = AUTHENTICATION_VECTOR["input"]
+CHECKED_AT = instant("2026-12-03T12:00:15Z")
 
 VALUATION = {
     "valuation_id": "019a0915-a8c0-7000-8000-000000000007",
@@ -441,23 +458,23 @@ class PurchaseApprovalBindingTests(unittest.TestCase):
         changed = copy.deepcopy(TRANSACTION)
         changed["charges"][3]["amount_minor"] += 1
         mutations.append(("freight", changed))
-        for key, value in (
-            ("incoterm", "CIF"),
-            ("terms_revision", "terms_2026_11_02"),
-            ("market_id", "zuribeans_ug"),
-            ("seller_legal_entity_id", "SYNTHETIC-LE-02"),
-            ("tenant_id", "tn_other"),
-            ("currency scale", {"code": "ZAR", "scale": 3}),
-            ("currency code", {"code": "UGX", "scale": 0}),
-            ("purchase", dict(TRANSACTION["purchase"], version=13)),
-            ("buyer_organisation_id", "b2borg_other"),
-            ("canonical_organisation_id", "2c8e4f6a-1b3d-4e5f-8a7c-9d0e1f2a3b4d"),
-            ("purchase kind", dict(TRANSACTION["purchase"], kind="CART")),
-            ("purchase id", dict(TRANSACTION["purchase"], id="cart_synthetic01")),
+        for label, key, value in (
+            ("incoterm", "incoterm", "CIF"),
+            ("terms revision", "terms_revision", "terms_2026_11_02"),
+            ("market", "market_id", "zuribeans_ug"),
+            ("seller", "seller_legal_entity_id", "SYNTHETIC-LE-02"),
+            ("tenant", "tenant_id", "tn_other"),
+            ("currency scale", "currency", {"code": "ZAR", "scale": 3}),
+            ("currency code", "currency", {"code": "UGX", "scale": 0}),
+            ("purchase version", "purchase", dict(TRANSACTION["purchase"], version=13)),
+            ("buyer organisation", "buyer_organisation_id", "b2borg_other"),
+            ("canonical organisation", "canonical_organisation_id", "2c8e4f6a-1b3d-4e5f-8a7c-9d0e1f2a3b4d"),
+            ("purchase kind", "purchase", dict(TRANSACTION["purchase"], kind="CART")),
+            ("purchase id", "purchase", dict(TRANSACTION["purchase"], id="cart_synthetic01")),
         ):
             changed = copy.deepcopy(TRANSACTION)
             changed[key] = value
-            mutations.append((key, changed))
+            mutations.append((label, changed))
 
         for label, changed in mutations:
             with self.subTest(label=label):
@@ -544,7 +561,7 @@ class PurchaseApprovalBindingTests(unittest.TestCase):
                 self.assertNotEqual(base, authentication_binding(changed))
 
     def test_binding_matches_complete_valuation_and_separate_actors(self):
-        self.assertTrue(coherent(BINDING, VALUATION, TRANSACTION))
+        self.assertTrue(coherent(BINDING, VALUATION, TRANSACTION, checked_at=CHECKED_AT))
         self.assertEqual([], list(VALUATION_VALIDATOR.iter_errors(VALUATION)))
         self.assertEqual(466000, VALUATION["buyer_commitment_amount_minor"])
         self.assertEqual(BINDING["amount_minor"], VALUATION["buyer_commitment_amount_minor"])
@@ -595,22 +612,50 @@ class PurchaseApprovalBindingTests(unittest.TestCase):
         cases.append(("threshold not met", changed))
         for label, changed in cases:
             with self.subTest(label=label):
-                self.assertFalse(coherent(changed, VALUATION, TRANSACTION))
+                self.assertFalse(coherent(changed, VALUATION, TRANSACTION, checked_at=CHECKED_AT))
+
+    def test_rejects_substituted_facts_with_unchanged_digests(self):
+        for patch in (
+            {"attempt_id": "019a0915-a8c0-7000-8000-000000000005"},
+            {"idempotency_key": "019a0915-a8c0-7000-8000-000000000006"},
+            {"challenge": dict(BINDING["challenge"], nonce_digest="sha256:" + "5" * 64)},
+            {"proof": dict(BINDING["proof"], id="proof_synthetic_02")},
+            {"proof": dict(BINDING["proof"], expires_at="2026-12-03T12:00:29Z")},
+            {"approver_principal_id": "019a0915-a8c0-7000-8000-000000000009"},
+            {"purchase": dict(BINDING["purchase"], kind="CART")},
+        ):
+            with self.subTest(field=next(iter(patch))):
+                changed = dict(BINDING, **patch)
+                self.assertTrue(VALIDATOR.is_valid(changed))
+                self.assertFalse(coherent(changed, VALUATION, TRANSACTION, checked_at=CHECKED_AT))
+        changed_valuation = copy.deepcopy(VALUATION)
+        changed_valuation["components"][0]["source_reference"] = "replacement_merchandise"
+        self.assertFalse(coherent(BINDING, changed_valuation, TRANSACTION, checked_at=CHECKED_AT))
+        changed_purchase = copy.deepcopy(TRANSACTION)
+        changed_purchase["lines"][0]["unit_price_minor"] += 1
+        self.assertFalse(coherent(BINDING, VALUATION, changed_purchase, checked_at=CHECKED_AT))
 
     def test_challenge_and_proof_lifetimes_are_bounded(self):
-        self.assertTrue(coherent(BINDING, VALUATION, TRANSACTION))
-        changed = copy.deepcopy(BINDING)
-        changed["challenge"]["expires_at"] = "2026-12-03T12:00:31Z"
-        self.assertFalse(coherent(changed, VALUATION, TRANSACTION))
-        changed = copy.deepcopy(BINDING)
-        changed["proof"]["expires_at"] = "2026-12-03T12:00:31Z"
-        self.assertFalse(coherent(changed, VALUATION, TRANSACTION))
-        changed = copy.deepcopy(BINDING)
-        changed["proof"]["authenticated_at"] = "2026-12-03T12:00:31Z"
-        self.assertFalse(coherent(changed, VALUATION, TRANSACTION))
-        changed = copy.deepcopy(BINDING)
-        changed["challenge"]["expires_at"] = changed["challenge"]["issued_at"]
-        self.assertFalse(coherent(changed, VALUATION, TRANSACTION))
+        challenge, proof = BINDING["challenge"], BINDING["proof"]
+        self.assertTrue(valid_proof_window(challenge, proof, CHECKED_AT))
+        self.assertFalse(valid_proof_window(
+            dict(challenge, expires_at="2026-12-03T12:00:31Z"), proof, CHECKED_AT
+        ))
+        self.assertFalse(valid_proof_window(
+            challenge, dict(proof, expires_at="2026-12-03T12:00:31Z"), CHECKED_AT
+        ))
+        self.assertFalse(valid_proof_window(
+            challenge, dict(proof, authenticated_at=challenge["expires_at"]), CHECKED_AT
+        ))
+        self.assertFalse(valid_proof_window(
+            dict(challenge, expires_at=challenge["issued_at"]), proof, CHECKED_AT
+        ))
+        self.assertFalse(coherent(
+            BINDING, VALUATION, TRANSACTION, checked_at=instant(proof["expires_at"])
+        ))
+        self.assertFalse(coherent(
+            BINDING, VALUATION, TRANSACTION, checked_at=instant("2026-12-03T11:59:59Z")
+        ))
 
     def test_idempotency_and_replay_protocol_vectors(self):
         for vector in VECTORS["replay_vectors"]:
