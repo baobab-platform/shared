@@ -30,6 +30,8 @@ PREFIX = "/repos/" + REPO
 FILES = (
     "scripts/dev10_gate_routing.py",
     "scripts/dev10_qualification_issuer.py",
+    "scripts/check_dev10_matrix.py",
+    "scripts/dev10_qualification_candidate.sh",
     ".github/workflows/dev10-qualification-issuer.yml",
     "docs/engineering/dev10-routing-authority.md",
     ".github/workflows/foundation.yml",
@@ -38,6 +40,8 @@ FILES = (
     ".github/workflows/experience-foundations.yml",
     "scripts/tests/test_dev10_gate_routing.py",
     "scripts/tests/test_dev10_qualification_issuer.py",
+    "scripts/tests/test_dev10_qualification_candidate.sh",
+    "scripts/tests/test_dev10_r1.py",
 )
 REQUIRED = {
     "foundation.yml": ("foundation / Foundation / Result",
@@ -584,7 +588,8 @@ def approved_files(root):
     """All issuer inputs plus tracked workflow, action, Foundation and policy files."""
     paths = set(FILES)
     tracked = git(root, "ls-files", "-z", "--", ".github/workflows",
-                  ".github/actions", ".github/foundation-tests", ".baobab")
+                  ".github/actions", ".github/foundation-tests", ".baobab",
+                  "scripts/codespaces")
     paths.update(item.decode("utf-8", errors="surrogateescape")
                  for item in tracked.split(bytes([0])) if item)
     return tuple(sorted(paths))
@@ -613,7 +618,8 @@ def changed_protected_inputs(paths):
     return sorted(
         path for path in set(paths)
         if path in FILES or path.startswith((".github/workflows/", ".github/actions/",
-                                                  ".github/foundation-tests/", ".baobab/"))
+                                                  ".github/foundation-tests/", ".baobab/",
+                                                  "scripts/codespaces/"))
     )
 
 
