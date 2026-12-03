@@ -85,11 +85,4 @@ jobs:
           REGRESSIONS: ${{ needs.independent-regressions.result }}
           CONSUMER: ${{ needs.private-consumer.result }}
         shell: bash
-        run: |
-          set -euo pipefail
-          printf 'source-matrix=%s\nindependent-regressions=%s\nprivate-consumer=%s\n' "$SOURCE" "$REGRESSIONS" "$CONSUMER"
-          if [[ "$REGRESSIONS" != success || "$CONSUMER" != success || "$SOURCE" != success ]]; then
-            echo "::error::DEV-10 evidence incomplete or unsuccessful; no qualification granted"
-            exit 1
-          fi
-          echo "DEV-10 evidence aggregate passed; candidate only, not protected applicability or programme acceptance"
+        run: bash scripts/dev10_qualification_candidate.sh
