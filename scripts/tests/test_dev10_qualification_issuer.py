@@ -335,6 +335,29 @@ class CheckPublicationTests(unittest.TestCase):
         self.assertIn("\n", summary)
         self.assertNotIn("\\n", summary)
 
+    def test_blocked_publication_reconciles_existing_source_and_merge_checks(self):
+        from unittest.mock import patch
+        base, head, merge = "a" * 40, "b" * 40, "c" * 40
+        pr = {"number": 501, "merge_commit_sha": merge}
+        pr["base"] = {"ref": "main", "sha": base, "repo": {"id": issuer.REPO_ID}}
+        pr["head"] = {"sha": head, "repo": {"id": issuer.REPO_ID}}
+        source_check = {"name": issuer.CONTEXT, "app": {"id": issuer.APP_ID},
+                        "head_sha": head, "external_id": "res02:501:" + base + ":" + head}
+        merge_check = {"name": issuer.CONTEXT, "app": {"id": issuer.APP_ID},
+                       "head_sha": merge, "external_id": "res02:501:" + base + ":" + head}
+        with patch.object(issuer, "bound_open_pr", return_value=pr), \
+             patch.object(issuer, "api", side_effect=[
+                 {"total_count": 1, "check_runs": [source_check]},
+                 {"total_count": 1, "check_runs": [merge_check]}
+             ]), \
+             patch.object(issuer, "upsert_qualification_check", side_effect=[
+                 {"id": 1}, {"id": 2}
+             ]) as upsert:
+            issuer.publish_blocked("token", 501, base, head, "record", ValueError("expired"))
+        self.assertEqual(upsert.call_count, 2)
+        self.assertEqual(upsert.call_args_list[0].args[4], head)
+        self.assertEqual(upsert.call_args_list[1].args[4], merge)
+
     def test_base_change_updates_existing_check_for_same_head(self):
         from unittest.mock import patch
         source_head, base, check_sha = "b" * 40, "c" * 40, "d" * 40
