@@ -81,6 +81,12 @@ class ReleaseApprovalTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.validate(reviews=[review])
 
+    def test_later_reviewer_decision_revokes_prior_approval(self):
+        later = dict(self.reviews[0], id=124, state="CHANGES_REQUESTED",
+                     submitted_at="2026-12-03T05:30:00Z")
+        with self.assertRaises(ValueError):
+            self.validate(reviews=self.reviews + [later])
+
     def test_approval_pr_must_be_merged_into_main(self):
         for pull in (
             dict(self.pull, merged_at=None),
