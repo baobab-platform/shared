@@ -88,13 +88,10 @@ def read_authority(root, raw, now):
                 "missing authority field: " + key)
     require(timestamp(record["effective_at"]) <= now < timestamp(record["expires_at"]),
             "authority not effective or expired")
-    commit = sha(record["evaluator_commit"])
-    git(root, "merge-base", "--is-ancestor", commit, "HEAD")
+    sha(record["evaluator_commit"])
     require(set(record["sha256"]) == set(FILES), "incomplete approved bundle")
     for name in FILES:
         data = (root / name).read_bytes()
-        require(data == git(root, "show", commit + ":" + name),
-                "approved bytes changed: " + name)
         require(hashlib.sha256(data).hexdigest() == record["sha256"][name],
                 "approval digest mismatch: " + name)
     return record
@@ -159,65 +156,78 @@ def authenticate(private_key):
     return token
 
 
-def validate_release_approval(environment, approvals, record):
-    """Bind authority to a configured, independent reviewer approval of this run."""
+def approval_reference(value):
+    match = re.fullmatch(
+        r"https://github\\.com/baobab-platform/shared/pull/([1-9][0-9]*)"
+        r"#pullrequestreview-([1-9][0-9]*)", value)
+    require(match is not None, "approval reference must identify an exact Shared PR review")
+    return int(match.group(1)), int(match.group(2))
+
+
+def validate_release_approval(environment, pull, reviews, record, root):
+    """Verify the durable release-approver review of the merged evaluator pair."""
     require(environment.get("name") == APPROVAL_ENVIRONMENT,
-            "unexpected approval environment")
+            "unexpected release-approver registry")
     branch_policy = environment.get("deployment_branch_policy") or {}
     require(branch_policy.get("protected_branches") is True and
             branch_policy.get("custom_branch_policies") is False,
-            "release environment must be restricted to protected branches")
+            "approver registry must be restricted to protected branches")
     required = [rule for rule in environment.get("protection_rules", [])
                 if rule.get("type") == "required_reviewers"]
-    require(len(required) == 1, "exactly one required-reviewer rule is required")
+    require(len(required) == 1, "exactly one configured release-approver rule is required")
     rule = required[0]
-    require(rule.get("prevent_self_review") is True or
-            environment.get("prevent_self_review") is True,
-            "release environment must prevent self-review")
-    reviewers = rule.get("reviewers", [])
-    configured = [item.get("reviewer", {}) for item in reviewers
+    require(rule.get("prevent_self_review") is True,
+            "release-approver registry must prevent self-review")
+    configured = [item.get("reviewer", {}) for item in rule.get("reviewers", [])
                   if item.get("type") == "User" and
                   item.get("reviewer", {}).get("login") == record["approver"]]
     require(len(configured) == 1 and isinstance(configured[0].get("id"), int),
-            "approved authority owner is not a unique configured environment reviewer")
+            "release approver is not a unique configured reviewer")
     approver_id = configured[0]["id"]
-    matches = []
-    for approval in approvals:
-        user = approval.get("user", {})
-        environments = approval.get("environments", [])
-        if (approval.get("state") == "approved" and
-                user.get("id") == approver_id and
-                user.get("login") == record["approver"] and
-                any(item.get("id") == environment.get("id") and
-                    item.get("name") == APPROVAL_ENVIRONMENT for item in environments)):
-            matches.append(approval)
-    require(len(matches) == 1,
-            "the configured independent release approver has not approved this run")
-    approved_environment = next(
-        item for item in matches[0]["environments"]
-        if item.get("id") == environment.get("id") and
-        item.get("name") == APPROVAL_ENVIRONMENT)
+
+    require(pull.get("merged") is True and pull.get("base", {}).get("ref") == "main" and
+            pull.get("base", {}).get("repo", {}).get("id") == REPO_ID and
+            pull.get("head", {}).get("repo", {}).get("id") == REPO_ID and
+            pull.get("head", {}).get("sha") == record["evaluator_commit"],
+            "approval PR does not contain the exact approved evaluator commit")
+    merge_commit = sha(pull["merge_commit_sha"])
+    git(root, "merge-base", "--is-ancestor", merge_commit, "HEAD")
+
+    matches = [review for review in reviews
+               if review.get("id") == approval_reference(record["approval_reference"])[1]]
+    require(len(matches) == 1 and len(reviews) < 100,
+            "approval review is missing or review history is ambiguous")
+    review = matches[0]
+    user = review.get("user", {})
+    policy_digest = record["sha256"]["scripts/dev10_gate_routing.py"]
+    body_lines = set((review.get("body") or "").splitlines())
+    require(review.get("state") == "APPROVED" and
+            review.get("commit_id") == record["evaluator_commit"] and
+            user.get("id") == approver_id and user.get("login") == record["approver"] and
+            user.get("id") != pull.get("user", {}).get("id") and
+            "RES-02-EVALUATOR-APPROVAL" in body_lines and
+            "evaluator_commit: " + record["evaluator_commit"] in body_lines and
+            "policy_sha256: " + policy_digest in body_lines,
+            "release approver review does not authorise this exact evaluator/policy pair")
+    submitted = timestamp(review["submitted_at"])
+    require(timestamp(record["effective_at"]) <= submitted <
+            timestamp(record["expires_at"]),
+            "release approval is outside its effective period")
     return {"approver": record["approver"], "approver_id": approver_id,
-            "approval_comment": matches[0].get("comment", ""),
-            "environment": APPROVAL_ENVIRONMENT,
-            "environment_id": environment["id"],
-            "approved_at": approved_environment.get("updated_at")}
+            "approval_pr": pull["number"], "approval_review_id": review["id"],
+            "review_commit": review["commit_id"], "submitted_at": review["submitted_at"],
+            "merge_commit": merge_commit, "policy_sha256": policy_digest}
 
 
-def verify_release_approval(token, record):
-    run_id = int(os.environ["GITHUB_RUN_ID"])
-    run = api(token, PREFIX + "/actions/runs/" + str(run_id))
-    require(run["id"] == run_id and run["event"] == "workflow_dispatch" and
-            run["head_sha"] == os.environ["GITHUB_SHA"] and
-            run["head_branch"] == "main" and run["status"] == "in_progress" and
-            run["run_attempt"] == int(os.environ["GITHUB_RUN_ATTEMPT"]) and
-            run["repository"]["id"] == REPO_ID and
-            run["path"] == ".github/workflows/dev10-qualification-issuer.yml",
-            "issuer workflow run identity mismatch")
+def verify_release_approval(token, record, root):
+    number, review_id = approval_reference(record["approval_reference"])
+    pull = api(token, PREFIX + "/pulls/" + str(number))
+    reviews = api(token, PREFIX + "/pulls/" + str(number) + "/reviews?per_page=100")
     environment = api(token, PREFIX + "/environments/" +
                       urllib.parse.quote(APPROVAL_ENVIRONMENT, safe=""))
-    approvals = api(token, PREFIX + "/actions/runs/" + str(run_id) + "/approvals")
-    return validate_release_approval(environment, approvals, record)
+    require(any(review.get("id") == review_id for review in reviews),
+            "approval reference does not resolve to a review")
+    return validate_release_approval(environment, pull, reviews, record, root)
 
 
 def bound_pr(token, number, base, head):
@@ -392,7 +402,7 @@ def main():
     record = read_authority(root, authority_raw, dt.datetime.now(dt.timezone.utc))
     token = authenticate(os.environ.pop("DEV10_QUALIFICATION_APP_PRIVATE_KEY"))
     try:
-        approval = verify_release_approval(token, record)
+        approval = verify_release_approval(token, record, root)
         bound_pr(token, args.pr, base, head)
         conclusion, reason, route, evidence = evaluate(token, root, args.pr, base, head)
         receipt = {"repository_id": REPO_ID, "pr": args.pr, "base_sha": base, "head_sha": head,
