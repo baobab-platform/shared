@@ -59,11 +59,19 @@ class ProviderOutageTests(unittest.TestCase):
             self.assertFalse(issuer.provider_checkout_log_matches(self.root, self.job, changed))
 
     def test_validator_execution_or_failure_is_never_excused(self):
+        from unittest.mock import patch
         job = dict(self.job, steps=[dict(step) for step in self.job["steps"]])
-        job["steps"][2]["conclusion"] = "failure"
-        self.assertFalse(issuer.provider_checkout_log_matches(self.root, job, self.log))
-        job["steps"][2]["conclusion"] = "success"
-        self.assertFalse(issuer.provider_checkout_log_matches(self.root, job, self.log))
+        for conclusion in ("success", "failure"):
+            job["steps"][2]["conclusion"] = conclusion
+            self.assertFalse(issuer.provider_checkout_log_matches(self.root, job, self.log))
+            with patch.object(issuer, "fetch_job_logs", return_value=self.log):
+                self.assertFalse(issuer.source_acquisition_blocked("token", self.root, job))
+
+    def test_unrecognised_checkout_failure_is_blocked_not_exempted(self):
+        from unittest.mock import patch
+        altered = self.log.replace("error: 403", "error: 404")
+        with patch.object(issuer, "fetch_job_logs", return_value=altered):
+            self.assertIsNone(issuer.source_acquisition_blocked("token", self.root, self.job))
 
     def test_unavailable_logs_are_unverified_not_an_outage_exception(self):
         from unittest.mock import patch
