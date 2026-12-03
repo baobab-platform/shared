@@ -89,7 +89,11 @@ def read_authority(root, raw, now):
     require(timestamp(record["effective_at"]) <= now < timestamp(record["expires_at"]),
             "authority not effective or expired")
     sha(record["evaluator_commit"])
-    require(set(record["sha256"]) == set(FILES), "incomplete approved bundle")
+    require(isinstance(record["sha256"], dict) and set(record["sha256"]) == set(FILES),
+            "incomplete approved bundle")
+    require(all(isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value)
+                for value in record["sha256"].values()),
+            "invalid approved bundle digest")
     for name in FILES:
         data = (root / name).read_bytes()
         require(hashlib.sha256(data).hexdigest() == record["sha256"][name],
@@ -193,8 +197,10 @@ def validate_release_approval(environment, pull, reviews, record, root):
     merge_commit = sha(pull["merge_commit_sha"])
     git(root, "merge-base", "--is-ancestor", merge_commit, "HEAD")
 
-    matches = [review for review in reviews
-               if review.get("id") == approval_reference(record["approval_reference"])[1]]
+    approval_pr_number, review_id = approval_reference(record["approval_reference"])
+    require(pull.get("number") == approval_pr_number,
+            "approval reference PR does not match the retrieved PR")
+    matches = [review for review in reviews if review.get("id") == review_id]
     require(len(matches) == 1 and len(reviews) < 100,
             "approval review is missing or review history is ambiguous")
     review = matches[0]
