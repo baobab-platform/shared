@@ -149,6 +149,15 @@ class TokenLifecycleTests(unittest.TestCase):
         self.assertIsInstance(error, ValueError)
         self.assertEqual(calls[-1], ("/installation/token", "DELETE"))
 
+    def test_preprovisioned_statuses_grant_is_not_requested(self):
+        self.installation["permissions"]["statuses"] = "write"
+        result, error, calls = self.run_auth(
+            {"token": "short-lived-token", "permissions": self.token_permissions},
+            {"total_count": 1, "repositories": [{"id": issuer.REPO_ID}]})
+        self.assertEqual(result, "short-lived-token")
+        self.assertIsNone(error)
+        self.assertNotIn(("/installation/token", "DELETE"), calls)
+
     def test_successful_authentication_returns_scoped_token_without_early_revoke(self):
         result, error, calls = self.run_auth(
             {"token": "short-lived-token", "permissions": self.token_permissions},
