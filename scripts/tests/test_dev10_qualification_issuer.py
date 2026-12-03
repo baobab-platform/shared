@@ -25,13 +25,31 @@ class DecisionTests(unittest.TestCase):
             self.assertEqual(issuer.decide(route, ["success"] * 5, "failure", outcome, True)[0],
                              "failure")
 
-    def test_engineering_failure(self):
+    def test_engineering_failure_and_incomplete(self):
         for route in ("REQUIRED", "CANDIDATE_NOT_APPLICABLE"):
-            for value in ("failure", "cancelled", "skipped", "", None):
+            self.assertEqual(issuer.decide(route, ["success", "failure"], "success",
+                                           ["success"] * 2, True)[0], "failure")
+            for value in ("cancelled", "skipped", "", None):
                 self.assertEqual(issuer.decide(route, ["success", value], "success",
-                                               ["success"] * 2, True)[0], "failure")
+                                               ["success"] * 2, True)[0], "action_required")
         with self.assertRaises(ValueError):
             issuer.decide("UNKNOWN", ["success"], "success", [], False)
+
+    def test_required_provider_unavailable_is_blocked(self):
+        self.assertEqual(issuer.decide("REQUIRED", ["success"] * 5,
+                                       "failure", [], True)[0], "action_required")
+        self.assertEqual(issuer.decide("REQUIRED", ["success"] * 5,
+                                       "failure", [], False)[0], "failure")
+        for value in ("cancelled", "skipped", "", None):
+            self.assertEqual(issuer.decide("REQUIRED", ["success"] * 5,
+                                           value, [], False)[0], "action_required")
+
+    def test_experience_failure_and_incomplete(self):
+        self.assertEqual(issuer.decide("CANDIDATE_NOT_APPLICABLE", ["success"] * 5,
+                                       "failure", ["failure", "success"], True)[0], "failure")
+        for outcomes in ([], ["success"], ["success", "skipped"], ["success", None]):
+            self.assertEqual(issuer.decide("CANDIDATE_NOT_APPLICABLE", ["success"] * 5,
+                                           "failure", outcomes, True)[0], "action_required")
 
     def test_executed_source_failure_not_excused(self):
         job = {"conclusion": "failure", "steps": [
