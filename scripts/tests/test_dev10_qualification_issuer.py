@@ -13,6 +13,8 @@ class ReleaseApprovalTests(unittest.TestCase):
         self.environment = {
             "name": "dev10-qualification",
             "id": 9876,
+            "deployment_branch_policy": {"protected_branches": True,
+                                         "custom_branch_policies": False},
             "protection_rules": [{
                 "type": "required_reviewers",
                 "prevent_self_review": True,
@@ -58,7 +60,14 @@ class ReleaseApprovalTests(unittest.TestCase):
         environment = dict(self.environment, protection_rules=[])
         with self.assertRaises(ValueError):
             issuer.validate_release_approval(environment, self.approvals, self.record)
+        environment = dict(self.environment,
+                           deployment_branch_policy={"protected_branches": False,
+                                                      "custom_branch_policies": True})
+        with self.assertRaises(ValueError):
+            issuer.validate_release_approval(environment, self.approvals, self.record)
         environment = {"name": "dev10-qualification",
+                       "deployment_branch_policy": {"protected_branches": True,
+                                                    "custom_branch_policies": False},
                        "protection_rules": [{
                            "type": "required_reviewers",
                            "prevent_self_review": False,
