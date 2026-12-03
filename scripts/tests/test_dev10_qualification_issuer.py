@@ -216,8 +216,8 @@ class CheckPublicationTests(unittest.TestCase):
                 "token", 501, base, head, "success", "passed", {"decision": "PASS"})
         self.assertEqual(check["id"], 77)
         summary = calls[1][2]["output"]["summary"]
-        self.assertIn("\\n", summary)
-        self.assertNotIn("\\\\n", summary)
+        self.assertIn("\n", summary)
+        self.assertNotIn("\\n", summary)
 
     def test_base_change_updates_existing_check_for_same_head(self):
         from unittest.mock import patch
