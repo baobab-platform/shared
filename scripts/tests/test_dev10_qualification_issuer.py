@@ -335,6 +335,37 @@ class CheckPublicationTests(unittest.TestCase):
         self.assertIn("\n", summary)
         self.assertNotIn("\\n", summary)
 
+    def test_valid_evidence_publishes_on_workflow_test_sha_not_source_head(self):
+        from unittest.mock import patch
+        base, source_head, run_sha = "a" * 40, "b" * 40, "c" * 40
+        pr = {"merge_commit_sha": "d" * 40}
+        record = {
+            "approval_reference": "https://github.com/baobab-platform/shared/pull/500#pullrequestreview-900",
+            "custodian": "shared-release-custody", "revocation_source": "authority record",
+            "effective_at": "2026-12-03T00:00:00Z", "expires_at": "2026-12-10T00:00:00Z",
+            "evaluator_commit": "e" * 40,
+            "sha256": {
+                "scripts/dev10_qualification_issuer.py": "1" * 64,
+                "scripts/dev10_gate_routing.py": "2" * 64
+            }
+        }
+        evidence = {"qualification_check_sha": run_sha}
+        with patch.dict(issuer.os.environ, {"GITHUB_SHA": base}):
+            with patch.object(issuer, "bound_pr", return_value=pr):
+                with patch.object(issuer, "evaluate",
+                                  return_value=("success", "passed", {}, evidence)):
+                    with patch.object(issuer, "read_authority", return_value=record):
+                        with patch.object(issuer, "verify_release_approval",
+                                          return_value={"review_id": 900}):
+                            with patch.object(issuer, "upsert_qualification_check",
+                                              return_value={"id": 77}) as upsert:
+                                issuer.issue_for_pr(
+                                    "token", Path("."), 501, base, source_head,
+                                    "authority-json", record, {"review_id": 900})
+        self.assertEqual(upsert.call_args.args[3], source_head)
+        self.assertEqual(upsert.call_args.args[4], run_sha)
+        self.assertNotEqual(upsert.call_args.args[4], source_head)
+
     def test_blocked_publication_reconciles_existing_source_and_merge_checks(self):
         from unittest.mock import patch
         base, head, merge = "a" * 40, "b" * 40, "c" * 40
