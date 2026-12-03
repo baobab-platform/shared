@@ -408,23 +408,10 @@ def evaluate(token, root, number, base, head):
     return conclusion, reason, route, evidence
 
 
-def publish_blocked(token, pr_number, base, head, authority_raw, error):
-    """Publish a non-passing result when protected authority cannot be verified."""
-    bound_pr(token, pr_number, base, head)
-    authority_digest = hashlib.sha256(authority_raw.encode()).hexdigest()
-    reason = "BLOCKED: release authority or its independent approval is missing, expired, revoked or unverifiable"
-    receipt = {
-        "repository_id": REPO_ID, "pr": pr_number, "base_sha": base, "head_sha": head,
-        "issuer_app_id": APP_ID, "installation_id": INSTALLATION_ID,
-        "authority_sha256": authority_digest, "decision": "BLOCKED",
-        "check_conclusion": "action_required", "reason": reason,
-        "failure_class": type(error).__name__
-    }
-    external_id = ("res02-blocked:" + str(pr_number) + ":" + base + ":" +
-                   head + ":" + authority_digest + ":" +
-                   os.environ.get("GITHUB_RUN_ID", "local") + ":" +
-                   os.environ.get("GITHUB_RUN_ATTEMPT", "1"))
-    summary = "BLOCKED authority receipt:\\n" + json.dumps(receipt, sort_keys=True, indent=2)
+def upsert_qualification_check(token, pr_number, base, head, conclusion, reason, receipt):
+    """Maintain one issuer check per exact PR base/head instead of accumulating duplicates."""
+    external_id = "res02:" + str(pr_number) + ":" + base + ":" + head
+    summary = "Qualification receipt:\\n" + json.dumps(receipt, sort_keys=True, indent=2)
     query = urllib.parse.urlencode({
         "check_name": CONTEXT, "app_id": APP_ID, "per_page": 100
     })
@@ -432,24 +419,36 @@ def publish_blocked(token, pr_number, base, head, authority_raw, error):
     require(existing["total_count"] <= 100, "ambiguous existing qualification check history")
     matches = [item for item in existing["check_runs"]
                if item.get("name") == CONTEXT and item.get("app", {}).get("id") == APP_ID and
-               item.get("external_id") == external_id]
-    require(len(matches) <= 1, "duplicate blocked checks exist for identical authority")
+               item.get("head_sha") == head and item.get("external_id") == external_id]
+    require(len(matches) <= 1, "duplicate issuer checks exist for this exact PR base/head")
+    payload = {"name": CONTEXT, "head_sha": head, "status": "completed",
+               "conclusion": conclusion, "external_id": external_id,
+               "output": {"title": reason, "summary": summary}}
     if matches:
-        check = matches[0]
-        require(check.get("status") == "completed" and
-                check.get("conclusion") == "action_required" and
-                check.get("output", {}).get("summary") == summary,
-                "conflicting blocked check exists for identical authority")
-        print("Reused BLOCKED check " + str(check["id"]))
-        return
-    check = api(token, PREFIX + "/check-runs", "POST",
-                {"name": CONTEXT, "head_sha": head, "status": "completed",
-                 "conclusion": "action_required", "external_id": external_id,
-                 "output": {"title": reason, "summary": summary}})
+        check = api(token, PREFIX + "/check-runs/" + str(matches[0]["id"]), "PATCH", payload)
+    else:
+        check = api(token, PREFIX + "/check-runs", "POST", payload)
     require(check["app"]["id"] == APP_ID and check["head_sha"] == head and
-            check["name"] == CONTEXT and check["conclusion"] == "action_required" and
+            check["name"] == CONTEXT and check["conclusion"] == conclusion and
             check["external_id"] == external_id,
-            "blocked check identity mismatch")
+            "qualification check identity mismatch")
+    return check
+
+
+def publish_blocked(token, pr_number, base, head, authority_raw, error):
+    """Publish a non-passing result when protected authority or evidence is unavailable."""
+    bound_pr(token, pr_number, base, head)
+    authority_digest = hashlib.sha256(authority_raw.encode()).hexdigest()
+    reason = "BLOCKED: release authority, independent approval or required CI evidence is missing, expired, revoked or unverifiable"
+    receipt = {
+        "repository_id": REPO_ID, "pr": pr_number, "base_sha": base, "head_sha": head,
+        "issuer_app_id": APP_ID, "installation_id": INSTALLATION_ID,
+        "authority_sha256": authority_digest, "decision": "BLOCKED",
+        "check_conclusion": "action_required", "reason": reason,
+        "failure_class": type(error).__name__
+    }
+    check = upsert_qualification_check(
+        token, pr_number, base, head, "action_required", reason, receipt)
     print("Published BLOCKED check " + str(check["id"]))
 
 
@@ -514,31 +513,10 @@ def main():
             return 1
         receipt["release_approval"] = approval
         receipt["authority_sha256"] = hashlib.sha256(authority_raw.encode()).hexdigest()
-        summary = "JSON receipt follows:\\n" + json.dumps(receipt, sort_keys=True, indent=2)
-        evidence_digest = hashlib.sha256(
-            json.dumps(evidence, sort_keys=True, separators=(",", ":")).encode()
-        ).hexdigest()
-        authority_digest = hashlib.sha256(authority_raw.encode()).hexdigest()
-        external_id = ("res02:" + str(args.pr) + ":" + base + ":" + head + ":" +
-                       evidence_digest + ":" + authority_digest)
-        query = urllib.parse.urlencode({
-            "check_name": CONTEXT, "app_id": APP_ID, "per_page": 100
-        })
-        existing = api(token, PREFIX + "/commits/" + head + "/check-runs?" + query)
-        require(existing["total_count"] <= 100, "ambiguous existing qualification check history")
-        matches = [item for item in existing["check_runs"]
-                   if item.get("name") == CONTEXT and item.get("app", {}).get("id") == APP_ID and
-                   item.get("external_id") == external_id]
-        require(len(matches) <= 1, "duplicate issuer checks exist for identical evidence")
-        if matches:
-            check = matches[0]
-            require(check.get("status") == "completed" and
-                    check.get("conclusion") == conclusion and
-                    check.get("output", {}).get("title") == reason and
-                    check.get("output", {}).get("summary") == summary,
-                    "conflicting issuer result exists for identical evidence")
-            print("Reused check " + str(check["id"]) + ": " + conclusion)
-            return 0 if conclusion == "success" else 1
+        check = upsert_qualification_check(
+            token, args.pr, base, head, conclusion, reason, receipt)
+        print("Published qualification check " + str(check["id"]) + ": " + conclusion)
+        return 0 if conclusion == "success" else 1
         check = api(token, PREFIX + "/check-runs", "POST",
                     {"name": CONTEXT, "head_sha": head, "status": "completed",
                      "conclusion": conclusion, "external_id": external_id,
