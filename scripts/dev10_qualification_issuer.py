@@ -649,7 +649,9 @@ def candidate_aggregate_log_matches(job, source, regressions, consumer, candidat
         "independent-regressions=" + regressions,
         "private-consumer=" + consumer
     )
-    if not all(line in log.splitlines() for line in expected):
+    log_lines = log.splitlines()
+    if not all(any(line == value or line.endswith("Z " + value)
+                   for line in log_lines) for value in expected):
         return False
     if candidate == "success":
         return ("DEV-10 evidence aggregate passed; candidate only, not protected "
