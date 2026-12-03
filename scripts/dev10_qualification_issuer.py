@@ -631,7 +631,9 @@ def evaluate(token, root, number, base, head):
     candidate = checked_job(token, dev10_jobs, "DEV-10 / Qualification Candidate", head)
     evidence["jobs"]["dev10-tooling.yml"]["source-matrix"] = job_receipt(source)
     evidence["jobs"]["dev10-tooling.yml"]["DEV-10 / Qualification Candidate"] = job_receipt(candidate)
-    acquisition = source_acquisition_blocked(token, root, source)
+    acquisition_evidence = source_acquisition_evidence(token, root, source)
+    acquisition = acquisition_evidence["verified_outage"]
+    evidence["provider_acquisition"] = acquisition_evidence
 
     if dev10_run["conclusion"] == "failure":
         if source["conclusion"] != "failure":
