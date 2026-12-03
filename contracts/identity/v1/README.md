@@ -179,7 +179,10 @@ holds a profile yet. Run `python scripts/tests/test_authorization_contracts.py`.
 ## Proposed private current-session risk observation
 
 `session-risk-observation.schema.json` describes the private exchange used by
-the candidate reader in IAM #202. It has no public route, catalogue binding,
+the candidate reader in IAM #202. The schema is a non-authorising proposal for
+design review and shape tests. Production consumers require an IAM Security
+and CP-approved producer and transport profile, plus evidence from the actual
+recovery source. It has no public route, catalogue binding,
 or issuance, recovery, step-up, privileged approval or business authority.
 
 - The consumer records request start and response receipt using a trusted
@@ -203,6 +206,11 @@ or issuance, recovery, step-up, privileged approval or business authority.
   correlates the exchange. IAM Security and CP must review the transport
   trust profile, credential rotation, revocation and replay behavior before
   an exact-source consumer is approved.
+- Resolve Principal and tenant from current trusted authority using the bound
+  issuer, subject and provider session. The observation is an advisory risk
+  input. It cannot supply tenant, Principal, recovery or approval authority.
+  A fresh response from an unexpected producer or for a different request
+  fails closed, even if its JSON and nonce are valid.
 - Missing, stale, incomplete, contradictory, unavailable, unauthorized or
   revoked evidence refuses assurance. A `hold` or `suspicious` observation
   does not satisfy a clear-recovery requirement. Keep provider session IDs
