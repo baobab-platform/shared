@@ -638,16 +638,20 @@ class DecisionTests(unittest.TestCase):
                                            "failure", outcomes, True)[0], "action_required")
 
     def test_executed_source_failure_not_excused(self):
-        job = {"conclusion": "failure", "steps": [
-            {"name": "Run actions/checkout@pin", "conclusion": "success"},
-            {"name": "Run actions/checkout@pin", "conclusion": "failure"},
-            {"name": "Run python3 -B scripts/check_dev10_matrix.py", "conclusion": "skipped"}]}
-        self.assertTrue(issuer.source_acquisition_blocked(job))
-        job["steps"][2]["conclusion"] = "failure"
-        self.assertFalse(issuer.source_acquisition_blocked(job))
+        from unittest.mock import patch
+        root = Path(__file__).resolve().parents[2]
+        action_sha, _ = issuer.provider_checkout_contract(root)
+        job = {"id": 144006327941, "check_run_id": 144006327941,
+               "conclusion": "failure", "steps": [
+                   {"name": "Run actions/checkout@" + action_sha, "conclusion": "success"},
+                   {"name": "Run actions/checkout@" + action_sha, "conclusion": "failure"},
+                   {"name": "Run python3 -B scripts/check_dev10_matrix.py --provider-root .dev10-provider",
+                    "conclusion": "failure"}]}
+        self.assertFalse(issuer.source_acquisition_blocked("token", root, job))
         job["steps"][2]["conclusion"] = "skipped"
         job["steps"][1]["conclusion"] = "success"
-        self.assertFalse(issuer.source_acquisition_blocked(job))
+        with patch.object(issuer, "fetch_job_logs", return_value="unrelated checkout failure"):
+            self.assertFalse(issuer.source_acquisition_blocked("token", root, job))
 
     def test_exact_run_binding(self):
         base, head = "a" * 40, "b" * 40
