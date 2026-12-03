@@ -607,17 +607,22 @@ def candidate_aggregate_consistent(source, regressions, consumer, candidate):
     return candidate == expected
 
 
-def workflow_receipt(run):
+def workflow_receipt(run, base, source_head):
     return {
         "run_id": run["id"], "attempt": run["run_attempt"],
         "path": run["path"], "event": run["event"],
-        "head_sha": run["head_sha"], "conclusion": run["conclusion"],
-        "created_at": run["created_at"]
+        "workflow_run_head_sha": run["head_sha"],
+        "source_head_sha": source_head, "base_sha": base,
+        "conclusion": run["conclusion"], "created_at": run["created_at"]
     }
 
 
 def job_receipt(job):
     return {
+        "workflow_run_id": job["run_id"],
+        "workflow_run_attempt": job["workflow_run_attempt"],
+        "workflow_run_head_sha": job["workflow_run_head_sha"],
+        "source_head_sha": job["source_head_sha"],
         "job_id": job["id"], "check_run_id": job["check_run_id"],
         "conclusion": job["conclusion"]
     }
@@ -650,13 +655,17 @@ def evaluate(token, root, number, base, head):
     for workflow in REQUIRED:
         run, jobs = jobs_for(token, number, base, head, workflow)
         runs[workflow], jobs_by_workflow[workflow] = run, jobs
-        evidence["workflow_runs"][workflow] = workflow_receipt(run)
+        evidence["workflow_runs"][workflow] = workflow_receipt(run, base, head)
         evidence["jobs"][workflow] = {}
         for name in REQUIRED[workflow]:
             job = checked_job(token, jobs, name, head)
             evidence["jobs"][workflow][name] = job_receipt(job)
             engineering.append(job["conclusion"])
 
+    run_head_shas = {run["head_sha"] for run in runs.values()}
+    require(len(run_head_shas) == 1,
+            "required workflows did not execute against the same test commit SHA")
+    evidence["qualification_check_sha"] = next(iter(run_head_shas))
     foundation_run = runs["foundation.yml"]
     ci_run = runs["ci.yml"]
     dev10_run = runs["dev10-tooling.yml"]
@@ -699,8 +708,12 @@ def evaluate(token, root, number, base, head):
     experience = []
     if route["provider_qualification"] == "CANDIDATE_NOT_APPLICABLE":
         exp_run, exp_jobs = jobs_for(token, number, base, head, "experience-foundations.yml")
-        evidence["workflow_runs"]["experience-foundations.yml"] = workflow_receipt(exp_run)
+        evidence["workflow_runs"]["experience-foundations.yml"] = workflow_receipt(exp_run, base, head)
         evidence["jobs"]["experience-foundations.yml"] = {}
+        if exp_run["head_sha"] != evidence["qualification_check_sha"]:
+            return ("action_required",
+                    "BLOCKED: Experience Foundations ran against a different test commit SHA",
+                    route, evidence)
         if exp_run["conclusion"] != "success":
             return ("failure", "Experience Foundations workflow did not conclude success",
                     route, evidence)
