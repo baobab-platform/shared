@@ -259,6 +259,16 @@ class TerminalEvidenceTests(unittest.TestCase):
         self.assertEqual(receipt["source_head_sha"], "b" * 40)
         self.assertEqual(receipt["base_sha"], "a" * 40)
 
+    def test_latest_bound_run_sha_returns_top_level_sha_for_source_associated_pr(self):
+        from unittest.mock import patch
+        run = self.make_run()
+        with patch.object(issuer, "api", return_value={
+            "total_count": 1, "workflow_runs": [run]
+        }):
+            self.assertEqual(
+                issuer.latest_bound_run_sha("token", 501, "a" * 40, "b" * 40),
+                "c" * 40)
+
     def test_jobs_for_rejects_nonterminal_workflow_conclusion(self):
         from unittest.mock import patch
         run = self.make_run(conclusion="cancelled")
@@ -390,6 +400,7 @@ class CheckPublicationTests(unittest.TestCase):
         merge_check = {"name": issuer.CONTEXT, "app": {"id": issuer.APP_ID},
                        "head_sha": merge, "external_id": "res02:501:" + base + ":" + head}
         with patch.object(issuer, "bound_open_pr", return_value=pr), \
+             patch.object(issuer, "latest_bound_run_sha", return_value=None), \
              patch.object(issuer, "api", side_effect=[
                  {"total_count": 1, "check_runs": [source_check]},
                  {"total_count": 1, "check_runs": [merge_check]}
