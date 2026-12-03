@@ -304,29 +304,34 @@ def bound_open_pr(token, number, base, head):
 
 
 def associated_pr(run, number, base, head):
-    matches = [pr for pr in run.get("pull_requests", [])
-               if pr.get("number") == number]
+    matches = [pr for pr in (run.get("pull_requests") or [])
+               if isinstance(pr, dict) and pr.get("number") == number]
     if len(matches) != 1:
         return None
     pr = matches[0]
-    if (pr.get("base", {}).get("sha") != base or
-            pr.get("base", {}).get("ref") != "main" or
-            pr.get("base", {}).get("repo", {}).get("id") != REPO_ID or
-            pr.get("head", {}).get("sha") != head or
-            pr.get("head", {}).get("repo", {}).get("id") != REPO_ID):
+    base_data = pr.get("base") or {}
+    head_data = pr.get("head") or {}
+    base_repo = base_data.get("repo") or {}
+    head_repo = head_data.get("repo") or {}
+    if (base_data.get("sha") != base or base_data.get("ref") != "main" or
+            base_repo.get("id") != REPO_ID or head_data.get("sha") != head or
+            head_repo.get("id") != REPO_ID):
         return None
     return pr
 
 
 def run_bound(run, number, base, head, path):
     run_sha = run.get("head_sha")
+    repository = run.get("repository") or {}
+    head_repository = run.get("head_repository") or {}
+    attempt = run.get("run_attempt")
     return (
         run.get("event") == "pull_request" and
         isinstance(run_sha, str) and re.fullmatch(r"[0-9a-f]{40}", run_sha) is not None and
         run.get("path") == path and
-        run.get("repository", {}).get("id") == REPO_ID and
-        run.get("head_repository", {}).get("id") == REPO_ID and
-        run.get("run_attempt", 0) >= 1 and
+        repository.get("id") == REPO_ID and
+        head_repository.get("id") == REPO_ID and
+        isinstance(attempt, int) and attempt >= 1 and
         associated_pr(run, number, base, head) is not None
     )
 
