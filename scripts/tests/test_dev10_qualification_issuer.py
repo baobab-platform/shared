@@ -12,6 +12,7 @@ class ReleaseApprovalTests(unittest.TestCase):
         self.record = {"approver": "release-approver"}
         self.environment = {
             "name": "dev10-qualification",
+            "id": 9876,
             "protection_rules": [{
                 "type": "required_reviewers",
                 "prevent_self_review": True,
@@ -24,7 +25,9 @@ class ReleaseApprovalTests(unittest.TestCase):
         self.approvals = [{
             "state": "approved",
             "user": {"id": 12345, "login": "release-approver"},
-            "environments": [{"name": "dev10-qualification"}]
+            "comment": "Approved evaluator and policy pair",
+            "environments": [{"id": 9876, "name": "dev10-qualification",
+                              "updated_at": "2026-12-03T05:00:00Z"}]
         }]
 
     def test_configured_independent_approver_is_bound_to_run_approval(self):
@@ -32,6 +35,8 @@ class ReleaseApprovalTests(unittest.TestCase):
             self.environment, self.approvals, self.record)
         self.assertEqual(result["approver_id"], 12345)
         self.assertEqual(result["approver"], "release-approver")
+        self.assertEqual(result["environment_id"], 9876)
+        self.assertEqual(result["approved_at"], "2026-12-03T05:00:00Z")
 
     def test_unconfigured_or_different_approver_is_rejected(self):
         approvals = [dict(self.approvals[0],
@@ -42,7 +47,7 @@ class ReleaseApprovalTests(unittest.TestCase):
     def test_unapproved_or_wrong_environment_is_rejected(self):
         for approval in (
             dict(self.approvals[0], state="rejected"),
-            dict(self.approvals[0], environments=[{"name": "other"}]),
+            dict(self.approvals[0], environments=[{"id": 9876, "name": "other"}]),
             dict(self.approvals[0], state="pending")
         ):
             with self.assertRaises(ValueError):
