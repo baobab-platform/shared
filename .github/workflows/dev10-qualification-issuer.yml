@@ -1,5 +1,5 @@
 name: DEV-10 protected qualification issuer
-run-name: DEV-10 qualification PR ${{ inputs.pr || github.event.workflow_run.pull_requests[0].number || 'unknown' }} base ${{ inputs.base || 'resolved-from-api' }} head ${{ inputs.head || github.event.workflow_run.head_sha || 'unknown' }}
+run-name: DEV-10 qualification PR ${{ inputs.pr || github.event.workflow_run.pull_requests[0].number || 'unknown' }} base ${{ inputs.base || 'resolved-from-api' }} head ${{ inputs.head || github.event.workflow_run.pull_requests[0].head.sha || 'unknown' }}
 on:
   workflow_dispatch:
     inputs:
