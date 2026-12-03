@@ -334,6 +334,14 @@ class ReleaseApprovalTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.validate(reviews=self.reviews + [later])
 
+    def test_review_must_fall_within_authority_effective_window(self):
+        review = dict(self.reviews[0], submitted_at="2026-12-02T23:59:00Z")
+        with self.assertRaises(ValueError):
+            self.validate(reviews=[review])
+        review = dict(self.reviews[0], submitted_at="2026-12-10T04:00:00Z")
+        with self.assertRaises(ValueError):
+            self.validate(reviews=[review])
+
     def test_approval_pr_must_be_merged_into_main(self):
         for pull in (
             dict(self.pull, merged_at=None),
