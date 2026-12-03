@@ -88,8 +88,8 @@ class TokenLifecycleTests(unittest.TestCase):
             "repository_selection": "selected",
             "suspended_at": None,
             "permissions": {
-                "actions": "read", "checks": "write", "statuses": "write",
-                "contents": "read", "metadata": "read", "pull_requests": "read"
+                "actions": "read", "checks": "write", "contents": "read",
+                "metadata": "read", "pull_requests": "read"
             }
         }
         self.token_permissions = {
