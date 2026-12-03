@@ -9,10 +9,19 @@ import dev10_qualification_issuer as issuer
 
 class ReleaseApprovalTests(unittest.TestCase):
     def setUp(self):
-        self.record = {"approver": "release-approver"}
+        self.commit = "a" * 40
+        self.policy_digest = "b" * 64
+        self.record = {
+            "approver": "release-approver",
+            "evaluator_commit": self.commit,
+            "approval_reference":
+                "https://github.com/baobab-platform/shared/pull/490#pullrequestreview-123",
+            "effective_at": "2026-12-03T04:00:00Z",
+            "expires_at": "2026-12-10T04:00:00Z",
+            "sha256": {"scripts/dev10_gate_routing.py": self.policy_digest}
+        }
         self.environment = {
             "name": "dev10-qualification",
-            "id": 9876,
             "deployment_branch_policy": {"protected_branches": True,
                                          "custom_branch_policies": False},
             "protection_rules": [{
@@ -24,57 +33,81 @@ class ReleaseApprovalTests(unittest.TestCase):
                 }]
             }]
         }
-        self.approvals = [{
-            "state": "approved",
+        self.pull = {
+            "number": 490, "merged": True, "merge_commit_sha": "c" * 40,
+            "base": {"ref": "main", "repo": {"id": issuer.REPO_ID}},
+            "head": {"sha": self.commit, "repo": {"id": issuer.REPO_ID}},
+            "user": {"id": 777}
+        }
+        self.reviews = [{
+            "id": 123, "state": "APPROVED", "commit_id": self.commit,
             "user": {"id": 12345, "login": "release-approver"},
-            "comment": "Approved evaluator and policy pair",
-            "environments": [{"id": 9876, "name": "dev10-qualification",
-                              "updated_at": "2026-12-03T05:00:00Z"}]
+            "body": ("RES-02-EVALUATOR-APPROVAL\\n"
+                     "evaluator_commit: " + self.commit + "\\n"
+                     "policy_sha256: " + self.policy_digest),
+            "submitted_at": "2026-12-03T05:00:00Z"
         }]
 
-    def test_configured_independent_approver_is_bound_to_run_approval(self):
-        result = issuer.validate_release_approval(
-            self.environment, self.approvals, self.record)
+    def validate(self, pull=None, reviews=None, environment=None):
+        from unittest.mock import patch
+        with patch.object(issuer, "git", return_value=b""):
+            return issuer.validate_release_approval(
+                environment or self.environment, pull or self.pull,
+                reviews if reviews is not None else self.reviews,
+                self.record, Path("."))
+
+    def test_configured_independent_review_authorises_exact_pair(self):
+        result = self.validate()
         self.assertEqual(result["approver_id"], 12345)
-        self.assertEqual(result["approver"], "release-approver")
-        self.assertEqual(result["environment_id"], 9876)
-        self.assertEqual(result["approved_at"], "2026-12-03T05:00:00Z")
+        self.assertEqual(result["approval_pr"], 490)
+        self.assertEqual(result["approval_review_id"], 123)
+        self.assertEqual(result["review_commit"], self.commit)
+        self.assertEqual(result["policy_sha256"], self.policy_digest)
 
-    def test_unconfigured_or_different_approver_is_rejected(self):
-        approvals = [dict(self.approvals[0],
-                          user={"id": 999, "login": "other-user"})]
+    def test_wrong_approver_or_pr_author_cannot_authorise(self):
+        review = dict(self.reviews[0], user={"id": 999, "login": "other-user"})
         with self.assertRaises(ValueError):
-            issuer.validate_release_approval(self.environment, approvals, self.record)
+            self.validate(reviews=[review])
+        pull = dict(self.pull, user={"id": 12345})
+        with self.assertRaises(ValueError):
+            self.validate(pull=pull)
 
-    def test_unapproved_or_wrong_environment_is_rejected(self):
-        for approval in (
-            dict(self.approvals[0], state="rejected"),
-            dict(self.approvals[0], environments=[{"id": 9876, "name": "other"}]),
-            dict(self.approvals[0], state="pending")
+    def test_review_must_bind_exact_commit_and_policy_digest(self):
+        for review in (
+            dict(self.reviews[0], commit_id="d" * 40),
+            dict(self.reviews[0], body="RES-02-EVALUATOR-APPROVAL"),
+            dict(self.reviews[0], state="COMMENTED")
         ):
             with self.assertRaises(ValueError):
-                issuer.validate_release_approval(
-                    self.environment, [approval], self.record)
+                self.validate(reviews=[review])
 
-    def test_missing_reviewer_or_self_review_protection_is_rejected(self):
-        environment = dict(self.environment, protection_rules=[])
-        with self.assertRaises(ValueError):
-            issuer.validate_release_approval(environment, self.approvals, self.record)
+    def test_approval_pr_must_be_merged_into_main(self):
+        for pull in (
+            dict(self.pull, merged=False),
+            dict(self.pull, base={"ref": "other", "repo": {"id": issuer.REPO_ID}}),
+            dict(self.pull, head={"sha": "d" * 40, "repo": {"id": issuer.REPO_ID}})
+        ):
+            with self.assertRaises(ValueError):
+                self.validate(pull=pull)
+
+    def test_approver_registry_must_be_protected_and_self_review_disabled(self):
         environment = dict(self.environment,
                            deployment_branch_policy={"protected_branches": False,
                                                       "custom_branch_policies": True})
         with self.assertRaises(ValueError):
-            issuer.validate_release_approval(environment, self.approvals, self.record)
-        environment = {"name": "dev10-qualification",
-                       "deployment_branch_policy": {"protected_branches": True,
-                                                    "custom_branch_policies": False},
-                       "protection_rules": [{
-                           "type": "required_reviewers",
-                           "prevent_self_review": False,
-                           "reviewers": self.environment["protection_rules"][0]["reviewers"]
-                       }]}
+            self.validate(environment=environment)
+        environment = dict(self.environment, protection_rules=[{
+            "type": "required_reviewers", "prevent_self_review": False,
+            "reviewers": self.environment["protection_rules"][0]["reviewers"]
+        }])
         with self.assertRaises(ValueError):
-            issuer.validate_release_approval(environment, self.approvals, self.record)
+            self.validate(environment=environment)
+
+    def test_approval_reference_must_be_exact_shared_review(self):
+        for value in ("https://github.com/baobab-platform/shared/pull/490",
+                      "https://github.com/other/repo/pull/490#pullrequestreview-123"):
+            with self.assertRaises(ValueError):
+                issuer.approval_reference(value)
 
 
 class ProtectedInputTests(unittest.TestCase):
