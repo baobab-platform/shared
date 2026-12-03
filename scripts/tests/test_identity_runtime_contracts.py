@@ -170,7 +170,7 @@ class SessionRiskObservationShape(unittest.TestCase):
         for scenario in (
             "single-use nonce/replay semantics",
             "source generation",
-            "trusted clock reversal",
+            "trusted-clock reversal",
             "outside the freshness window",
             "source-generation change without verified reset",
             "revoked key/credential",
@@ -184,6 +184,7 @@ class SessionRiskObservationShape(unittest.TestCase):
         # workload grant, runtime facet or provider binding in this proposal.
         self.assertNotIn("session-risk-observation", capabilities)
         self.assertNotIn("session-risk", authority_policy)
+
 
 if __name__ == '__main__':
     unittest.main()
