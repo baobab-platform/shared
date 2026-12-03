@@ -34,7 +34,7 @@ class ReleaseApprovalTests(unittest.TestCase):
             }]
         }
         self.pull = {
-            "number": 490, "merged": True, "merge_commit_sha": "c" * 40,
+            "number": 490, "merged_at": "2026-12-03T05:01:00Z", "merge_commit_sha": "c" * 40,
             "base": {"ref": "main", "repo": {"id": issuer.REPO_ID}},
             "head": {"sha": self.commit, "repo": {"id": issuer.REPO_ID}},
             "user": {"id": 777}
@@ -83,7 +83,7 @@ class ReleaseApprovalTests(unittest.TestCase):
 
     def test_approval_pr_must_be_merged_into_main(self):
         for pull in (
-            dict(self.pull, merged=False),
+            dict(self.pull, merged_at=None),
             dict(self.pull, base={"ref": "other", "repo": {"id": issuer.REPO_ID}}),
             dict(self.pull, head={"sha": "d" * 40, "repo": {"id": issuer.REPO_ID}})
         ):
