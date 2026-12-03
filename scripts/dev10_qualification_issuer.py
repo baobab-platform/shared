@@ -742,7 +742,8 @@ def upsert_qualification_check(token, pr_number, base, source_head, check_sha,
     require(existing["total_count"] <= 100, "ambiguous existing qualification check history")
     matches = [item for item in existing["check_runs"]
                if item.get("name") == CONTEXT and item.get("app", {}).get("id") == APP_ID and
-               item.get("head_sha") == check_sha]
+               item.get("head_sha") == check_sha and
+               item.get("external_id", "").startswith("res02:" + str(pr_number) + ":")]
     require(len(matches) <= 1, "duplicate issuer checks exist for this tested commit")
     payload = {"name": CONTEXT, "head_sha": check_sha, "status": "completed",
                "conclusion": conclusion, "external_id": external_id,
@@ -782,7 +783,9 @@ def publish_blocked(token, pr_number, base, head, authority_raw, error):
         listing = api(token, PREFIX + "/commits/" + candidate + "/check-runs?" + query)
         require(listing["total_count"] <= 100, "ambiguous prior qualification check history")
         if any(item.get("name") == CONTEXT and item.get("app", {}).get("id") == APP_ID and
-               item.get("head_sha") == candidate for item in listing["check_runs"]):
+               item.get("head_sha") == candidate and
+               item.get("external_id", "").startswith("res02:" + str(pr_number) + ":")
+               for item in listing["check_runs"]):
             existing_shas.append(candidate)
     targets = existing_shas or [merge_sha if merge_sha in candidates else head]
     for check_sha in targets:
