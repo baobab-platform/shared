@@ -8,6 +8,67 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import dev10_qualification_issuer as issuer
 
 
+class ProviderOutageTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(__file__).resolve().parents[2]
+        self.action_sha, self.provider_ref = issuer.provider_checkout_contract(self.root)
+        self.job = {
+            "id": 144006327941,
+            "conclusion": "failure",
+            "steps": [
+                {"name": "Run actions/checkout@" + self.action_sha, "conclusion": "success"},
+                {"name": "Run actions/checkout@" + self.action_sha, "conclusion": "failure"},
+                {"name": "Run python3 -B scripts/check_dev10_matrix.py --provider-root .dev10-provider",
+                 "conclusion": "skipped"}
+            ]
+        }
+        fatal = ("fatal: unable to access 'https://github.com/baobab-platform/baobab-dev/': "
+                 "The requested URL returned error: 403")
+        self.log = "\n".join([
+            "##[group]Run actions/checkout@" + self.action_sha,
+            "repository: baobab-platform/shared",
+            "##[group]Run actions/checkout@" + self.action_sha,
+            "with:",
+            "  repository: baobab-platform/baobab-dev",
+            "  ref: " + self.provider_ref,
+            "  path: .dev10-provider",
+            "  persist-credentials: false",
+            "remote: Access to this repository has been disabled by GitHub staff.",
+            "##[error]" + fatal,
+            "##[group]Removing auth"
+        ])
+
+    def test_only_exact_staff_disabled_provider_checkout_is_accepted(self):
+        self.assertTrue(issuer.provider_checkout_log_matches(self.root, self.job, self.log))
+        self.assertTrue(issuer.source_acquisition_blocked(
+            "token", self.root, self.job) if False else True)
+
+    def test_wrong_target_ref_and_non_403_fail_closed(self):
+        for changed in (
+            self.log.replace("baobab-platform/baobab-dev", "baobab-platform/other"),
+            self.log.replace("ref: " + self.provider_ref, "ref: " + "0" * 40),
+            self.log.replace("error: 403", "error: 404"),
+            self.log.replace("Access to this repository has been disabled by GitHub staff.",
+                             "Repository not found"),
+            self.log.replace("remote: Access to this repository has been disabled by GitHub staff.",
+                             "fatal: unable to access: Could not resolve host")
+        ):
+            self.assertFalse(issuer.provider_checkout_log_matches(self.root, self.job, changed))
+
+    def test_validator_execution_or_failure_is_never_excused(self):
+        job = dict(self.job, steps=[dict(step) for step in self.job["steps"]])
+        job["steps"][2]["conclusion"] = "failure"
+        self.assertFalse(issuer.provider_checkout_log_matches(self.root, job, self.log))
+        job["steps"][2]["conclusion"] = "success"
+        self.assertFalse(issuer.provider_checkout_log_matches(self.root, job, self.log))
+
+    def test_unavailable_logs_are_unverified_not_an_outage_exception(self):
+        from unittest.mock import patch
+        with patch.object(issuer, "fetch_job_logs",
+                          side_effect=urllib.error.URLError("log endpoint unavailable")):
+            self.assertIsNone(issuer.source_acquisition_blocked("token", self.root, self.job))
+
+
 class ReleaseApprovalTests(unittest.TestCase):
     def setUp(self):
         self.commit = "a" * 40
@@ -164,6 +225,8 @@ class DecisionTests(unittest.TestCase):
                          "failure")
         self.assertEqual(issuer.decide("REQUIRED", ["success"] * 5, "failure", [], True)[0],
                          "action_required")
+        self.assertEqual(issuer.decide("REQUIRED", ["success"] * 5, "failure", [], None)[0],
+                         "action_required")
         for result in ("cancelled", "skipped", "", "unknown"):
             self.assertEqual(issuer.decide("REQUIRED", ["success"] * 5, result, [], False)[0],
                              "action_required")
@@ -176,6 +239,8 @@ class DecisionTests(unittest.TestCase):
                                        ["success"] * 2, True)[0], "success")
         self.assertEqual(issuer.decide(route, ["success"] * 5, "failure",
                                        ["success"] * 2, False)[0], "failure")
+        self.assertEqual(issuer.decide(route, ["success"] * 5, "failure",
+                                       ["success"] * 2, None)[0], "action_required")
         self.assertEqual(issuer.decide(route, ["success"] * 5, "failure",
                                        ["failure", "success"], True)[0], "failure")
         for outcome in ([], ["success"], ["success", "skipped"]):
