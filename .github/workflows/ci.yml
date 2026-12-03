@@ -366,6 +366,60 @@ jobs:
       required-ecosystems: "github-actions,npm"
       policy-level: "strict"
 
+  codegen7-preview:
+    name: Codegen 7 lockfile and build preview (PR 463 only)
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 463
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Activate Shared's pinned pnpm
+        run: |
+          set -euo pipefail
+          corepack enable
+          corepack prepare pnpm@11.24.0 --activate
+          test "$(pnpm --version)" = "11.24.0"
+      - name: Regenerate lockfile, compare GraphQL output, and build package
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          git worktree add --detach /tmp/shared-base "$BASE_SHA"
+          pnpm install --lockfile-only --ignore-scripts
+          pnpm install --frozen-lockfile --filter @baobab-platform/contracts-ts...
+          (
+            cd /tmp/shared-base
+            pnpm install --frozen-lockfile --filter @baobab-platform/contracts-ts...
+            pnpm --filter @baobab-platform/contracts-ts generate:graphql
+            sha256sum packages/contracts/src/generated/graphql.ts | awk '{print $1}' > /tmp/codegen6.sha
+          )
+          pnpm --filter @baobab-platform/contracts-ts generate:graphql
+          sha256sum packages/contracts/src/generated/graphql.ts | awk '{print $1}' > /tmp/codegen7.sha
+          test "$(cat /tmp/codegen6.sha)" = "$(cat /tmp/codegen7.sha)"
+          pnpm --filter @baobab-platform/contracts-ts build
+          node -e "require('./packages/contracts/dist/index.js')"
+          node --input-type=module -e "await import('./packages/contracts/dist/index.mjs')"
+          echo "CODEGEN6_SHA256=$(cat /tmp/codegen6.sha)"
+          echo "CODEGEN7_SHA256=$(cat /tmp/codegen7.sha)"
+          python3 - <<'PY'
+          import base64
+          import hashlib
+          from pathlib import Path
+
+          data = Path("pnpm-lock.yaml").read_bytes()
+          encoded = base64.b64encode(data).decode("ascii")
+          print(f"LOCKFILE_SHA256={hashlib.sha256(data).hexdigest()}")
+          for index in range(0, len(encoded), 4000):
+              print(f"LOCKFILE_CHUNK_{index // 4000:04d}:{encoded[index:index + 4000]}")
+          print(f"LOCKFILE_CHUNKS={(len(encoded) + 3999) // 4000}")
+          PY
   result:
     name: Canonical CI / Result
     if: always()
