@@ -1,50 +1,294 @@
-"""Shape checks for the proposed Trade purchase approval binding."""
+"""Contract, digest-vector and protocol-model tests for purchase approval binding.
 
+These tests do not claim to exercise IAM, CP or Trade runtime/DB behaviour.
+Those source-pinned integration tests are required before consumer adoption.
+"""
+import base64
 import copy
+from datetime import datetime, timedelta
+import hashlib
 import json
 from pathlib import Path
+import unicodedata
 import unittest
 
 from jsonschema import Draft202012Validator, FormatChecker
 from referencing import Registry, Resource
 
 CONTRACTS = Path(__file__).resolve().parents[2] / "contracts"
-SCHEMA_PATH = "trade/v2/purchase-approval-binding.schema.json"
-SCHEMA = json.loads((CONTRACTS / SCHEMA_PATH).read_text())
-SOURCES = (
-    "control-plane/v1/domain.schema.json",
-    "organisation/v2/domain.schema.json",
-    "trade/v2/buyer-execution-context.schema.json",
-)
+SCHEMA_PATH = CONTRACTS / "trade/v2/purchase-approval-binding.schema.json"
+VECTORS_PATH = CONTRACTS / "trade/v2/purchase-approval-binding.digest-vectors.json"
+SCHEMA = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+VECTORS = json.loads(VECTORS_PATH.read_text(encoding="utf-8"))
+PROFILE = "BAOBAB_TRADE_PURCHASE_APPROVAL_V1"
+SAFE_INTEGER = 9007199254740991
+
+
+def no_duplicate_pairs(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON object key: {key}")
+        result[key] = value
+    return result
+
+
+def load_json(path):
+    return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=no_duplicate_pairs)
+
+
+def validate_canonical_value(value):
+    if value is None or isinstance(value, bool):
+        return
+    if isinstance(value, int):
+        if abs(value) > SAFE_INTEGER:
+            raise ValueError("integer exceeds the interoperable safe range")
+        return
+    if isinstance(value, float):
+        raise ValueError("floating-point values are forbidden in digest inputs")
+    if isinstance(value, str):
+        if unicodedata.normalize("NFC", value) != value:
+            raise ValueError("digest strings must be Unicode NFC")
+        return
+    if isinstance(value, list):
+        for item in value:
+            validate_canonical_value(item)
+        return
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if not isinstance(key, str) or unicodedata.normalize("NFC", key) != key:
+                raise ValueError("digest object keys must be NFC strings")
+            validate_canonical_value(item)
+        return
+    raise ValueError(f"unsupported digest input type: {type(value).__name__}")
+
+
+def canonical_bytes(document):
+    validate_canonical_value(document)
+    return json.dumps(
+        document,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    ).encode("utf-8")
+
+
+def normalize_purchase_facts(document):
+    result = copy.deepcopy(document)
+    result["lines"] = sorted(
+        result["lines"], key=lambda line: (line["position"], line["line_id"])
+    )
+    result["charges"] = sorted(
+        result["charges"],
+        key=lambda charge: (charge["component_kind"], charge["source_reference"]),
+    )
+    return result
+
+
+def normalize_valuation(document):
+    result = copy.deepcopy(document)
+    result["components"] = sorted(
+        result["components"],
+        key=lambda component: (
+            component["component_kind"],
+            component["source_reference"],
+        ),
+    )
+    return result
+
+
+def domain_digest(domain, document):
+    payload = domain.encode("ascii") + b"\x00" + canonical_bytes(document)
+    return "sha256:" + hashlib.sha256(payload).hexdigest()
+
+
+def transaction_digest(document):
+    return domain_digest(
+        "baobab.trade.purchase-approval.transaction.v1",
+        normalize_purchase_facts(document),
+    )
+
+
+def authority_digest(document):
+    return domain_digest(
+        "baobab.trade.purchase-approval.authority.v1",
+        document,
+    )
+
+
+def authentication_binding(document):
+    return domain_digest(
+        "baobab.trade.purchase-approval.authentication.v1",
+        document,
+    )
+
+
+def valuation_digest(document):
+    binding = {
+        "basis": document["basis"],
+        "buyer_commitment_amount_minor": document["buyer_commitment_amount_minor"],
+        "components": normalize_valuation(document)["components"],
+        "currency": document["currency"],
+        "maximum_commitment_reference": document.get("maximum_commitment_reference"),
+        "resource_id": document["resource_id"],
+        "resource_version": document["resource_version"],
+        "transaction_digest": document["transaction_digest"],
+    }
+    return "sha256:" + hashlib.sha256(canonical_bytes(binding)).hexdigest()
+
+
+def instant(value):
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+def coherent(binding, valuation, transaction_input):
+    if binding["digest_profile"] != PROFILE:
+        return False
+    if binding["initiator_principal_id"] == binding["approver_principal_id"]:
+        return False
+    if binding["amount_minor"] != valuation["buyer_commitment_amount_minor"]:
+        return False
+    if binding["currency"] != valuation["currency"]:
+        return False
+    if binding["valuation_id"] != valuation["valuation_id"]:
+        return False
+    if binding["valuation_digest"] != valuation["valuation_digest"]:
+        return False
+    if binding["transaction_digest"] != valuation["transaction_digest"]:
+        return False
+    if binding["purchase"]["id"] != valuation["resource_id"]:
+        return False
+    if binding["purchase"]["version"] != valuation["resource_version"]:
+        return False
+    if binding["currency"] != transaction_input["currency"]["code"]:
+        return False
+    if binding["currency_scale"] != transaction_input["currency"]["scale"]:
+        return False
+    if binding["step_up_rule"]["currency"] != binding["currency"]:
+        return False
+    threshold = binding["step_up_rule"]["threshold_minor"]
+    amount = binding["amount_minor"]
+    comparison = binding["step_up_rule"]["comparison"]
+    if comparison == "ABOVE" and not amount > threshold:
+        return False
+    if comparison == "AT_OR_ABOVE" and not amount >= threshold:
+        return False
+
+    challenge_issued = instant(binding["challenge"]["issued_at"])
+    challenge_expires = instant(binding["challenge"]["expires_at"])
+    proof_authenticated = instant(binding["proof"]["authenticated_at"])
+    proof_expires = instant(binding["proof"]["expires_at"])
+    if challenge_expires <= challenge_issued:
+        return False
+    if challenge_expires > challenge_issued + timedelta(seconds=90):
+        return False
+    if not challenge_issued <= proof_authenticated < challenge_expires:
+        return False
+    if proof_expires <= proof_authenticated:
+        return False
+    if proof_expires > proof_authenticated + timedelta(seconds=30):
+        return False
+    return True
+
+
+def replay_disposition(existing, incoming):
+    if existing["idempotency_key"] == incoming["idempotency_key"]:
+        if (
+            existing["attempt_id"] == incoming["attempt_id"]
+            and existing["binding_digest"] == incoming["binding_digest"]
+        ):
+            return "RETURN_ORIGINAL_OUTCOME"
+        return "IDEMPOTENCY_CONFLICT"
+    if existing["proof_id"] == incoming["proof_id"]:
+        return "PROOF_REPLAY"
+    if (
+        existing["approval_id"] == incoming["approval_id"]
+        and existing["approval_revision"] == incoming["approval_revision"]
+        and existing["state"] in {"APPROVED", "REJECTED", "CANCELLED"}
+    ):
+        return "TERMINAL_APPROVAL_NO_REEXECUTION"
+    return "NEW_ATTEMPT"
+
+
 REGISTRY = Registry()
-for source in SOURCES:
-    dependency = json.loads((CONTRACTS / source).read_text())
-    REGISTRY = REGISTRY.with_resource(dependency["$id"], Resource.from_contents(dependency))
-VALIDATOR = Draft202012Validator(SCHEMA, registry=REGISTRY, format_checker=FormatChecker())
+for schema_path in CONTRACTS.rglob("*.json"):
+    dependency = load_json(schema_path)
+    if isinstance(dependency, dict) and isinstance(dependency.get("$id"), str):
+        REGISTRY = REGISTRY.with_resource(
+            dependency["$id"], Resource.from_contents(dependency)
+        )
+VALIDATOR = Draft202012Validator(
+    SCHEMA, registry=REGISTRY, format_checker=FormatChecker()
+)
+VALUATION_SCHEMA = load_json(CONTRACTS / "trade/v2/buyer-commitment-valuation.schema.json")
+VALUATION_VALIDATOR = Draft202012Validator(
+    VALUATION_SCHEMA, registry=REGISTRY, format_checker=FormatChecker()
+)
+
+TRANSACTION_VECTOR = next(v for v in VECTORS["vectors"] if v["name"] == "purchase-facts-v1")
+AUTHORITY_VECTOR = next(v for v in VECTORS["vectors"] if v["name"] == "authority-facts-v1")
+AUTHENTICATION_VECTOR = next(v for v in VECTORS["vectors"] if v["name"] == "authentication-facts-v1")
+VALUATION_VECTOR = next(v for v in VECTORS["vectors"] if v["name"] == "buyer-commitment-valuation-existing-profile")
+TRANSACTION = TRANSACTION_VECTOR["input"]
+AUTHORITY = AUTHORITY_VECTOR["input"]
+AUTHENTICATION = AUTHENTICATION_VECTOR["input"]
+
+VALUATION = {
+    "valuation_id": "019a0915-a8c0-7000-8000-000000000007",
+    "resource_id": "quote_synthetic01",
+    "resource_version": 12,
+    "transaction_digest": TRANSACTION_VECTOR["expected_digest"],
+    "currency": "ZAR",
+    "basis": "FINAL_PRICED",
+    "components": [
+        {"component_kind": "MERCHANDISE", "amount_minor": 400000, "determination": "FINAL", "source_reference": "quote_line_merchandise"},
+        {"component_kind": "ITEM_DISCOUNT", "amount_minor": -10000, "determination": "FINAL", "source_reference": "line_001_discount"},
+        {"component_kind": "TAX", "amount_minor": 54000, "determination": "FINAL", "source_reference": "quote_tax"},
+        {"component_kind": "SHIPPING", "amount_minor": 15000, "determination": "FINAL", "source_reference": "shipping_001"},
+        {"component_kind": "HANDLING", "amount_minor": 5000, "determination": "FINAL", "source_reference": "handling_001"},
+        {"component_kind": "INSURANCE", "amount_minor": 2000, "determination": "FINAL", "source_reference": "insurance_001"},
+        {"component_kind": "DUTY_AND_IMPORT_CHARGE", "amount_minor": 0, "determination": "FINAL", "source_reference": "duty_001"},
+    ],
+    "buyer_commitment_amount_minor": 466000,
+    "valued_at": "2026-12-03T11:58:00Z",
+}
+VALUATION["valuation_digest"] = valuation_digest(VALUATION)
 
 BINDING = {
     "operation": "trade.purchase-approval.decide",
     "intended_decision": "APPROVED",
-    "attempt_id": "0b6f2c1e-6d0a-4f43-9c1a-2f1d6b1e9a40",
-    "authentication_binding": "sha256:" + "a" * 64,
-    "approver_principal_id": "019a0915-a8c0-7000-8000-000000000001",
-    "initiator_principal_id": "019a0915-a8c0-7000-8000-000000000002",
-    "tenant_id": "tn_synthetic01",
-    "seller_legal_entity_id": "SYNTHETIC-LE-01",
-    "canonical_organisation_id": "2c8e4f6a-1b3d-4e5f-8a7c-9d0e1f2a3b4c",
-    "market_id": "zuribeans_ug",
-    "approval_id": "b2bapr_synthetic01",
-    "approval_revision": 1,
-    "purchase": {"kind": "QUOTATION", "id": "quote_synthetic01", "version": 4},
-    "amount_minor": 1250000,
-    "currency": "UGX",
-    "transaction_digest": "sha256:" + "b" * 64,
-    "step_up_rule": {
-        "policy_revision": "synthetic:1",
-        "threshold_minor": 1000000,
-        "comparison": "AT_OR_ABOVE",
-    },
-    "authority_digest": "sha256:" + "c" * 64,
+    "digest_profile": PROFILE,
+    "attempt_id": AUTHENTICATION["attempt_id"],
+    "idempotency_key": AUTHENTICATION["idempotency_key"],
+    "challenge": AUTHENTICATION["challenge"],
+    "proof": AUTHENTICATION["proof"],
+    "authentication_binding": AUTHENTICATION_VECTOR["expected_digest"],
+    "approver_principal_id": AUTHORITY["approver_principal_id"],
+    "initiator_principal_id": AUTHORITY["initiator_principal_id"],
+    "approver_role_revision": AUTHORITY["approver_role_revision"],
+    "tenant_id": AUTHORITY["tenant_id"],
+    "seller_legal_entity_id": AUTHORITY["seller_legal_entity_id"],
+    "canonical_organisation_id": AUTHORITY["canonical_organisation_id"],
+    "buyer_organisation_id": AUTHORITY["buyer_organisation_id"],
+    "buyer_membership_id": AUTHORITY["buyer_membership_id"],
+    "membership_revision": AUTHORITY["buyer_membership_revision"],
+    "seller_binding_reference": AUTHORITY["seller_binding_reference"],
+    "cp_context_id": AUTHORITY["cp_context_id"],
+    "capability_decision_reference": AUTHORITY["capability_decision_reference"],
+    "market_id": AUTHORITY["market_id"],
+    "approval_id": AUTHORITY["approval_id"],
+    "approval_revision": AUTHORITY["approval_revision"],
+    "approval_policy_revision": AUTHORITY["approval_policy_revision"],
+    "purchase": TRANSACTION["purchase"],
+    "amount_minor": VALUATION["buyer_commitment_amount_minor"],
+    "currency": VALUATION["currency"],
+    "currency_scale": TRANSACTION["currency"]["scale"],
+    "valuation_id": VALUATION["valuation_id"],
+    "valuation_digest": VALUATION["valuation_digest"],
+    "transaction_digest": TRANSACTION_VECTOR["expected_digest"],
+    "step_up_rule": AUTHORITY["step_up_rule"],
+    "authority_digest": AUTHORITY_VECTOR["expected_digest"],
 }
 
 
@@ -52,53 +296,268 @@ class PurchaseApprovalBindingTests(unittest.TestCase):
     def test_closed_versioned_shape_and_supported_purchase_sources(self):
         Draft202012Validator.check_schema(SCHEMA)
         self.assertTrue(VALIDATOR.is_valid(BINDING))
-        cart = {"kind": "CART", "id": "cart_synthetic01", "version": 2}
-        self.assertTrue(VALIDATOR.is_valid(dict(BINDING, purchase=cart)))
+        cart = dict(BINDING, purchase={"kind": "CART", "id": "cart_synthetic01", "version": 2})
+        self.assertTrue(VALIDATOR.is_valid(cart))
 
     def test_every_binding_fact_is_required(self):
         for key in BINDING:
             with self.subTest(key=key):
-                incomplete = dict(BINDING)
+                incomplete = copy.deepcopy(BINDING)
                 del incomplete[key]
                 self.assertFalse(VALIDATOR.is_valid(incomplete))
 
-    def test_rejects_wrong_operation_and_unbound_claims(self):
+    def test_nested_challenge_and_proof_facts_are_required_and_closed(self):
+        for container, key in (
+            ("challenge", "id"),
+            ("challenge", "nonce_digest"),
+            ("challenge", "issued_at"),
+            ("challenge", "expires_at"),
+            ("proof", "id"),
+            ("proof", "authenticated_at"),
+            ("proof", "expires_at"),
+        ):
+            with self.subTest(container=container, key=key):
+                incomplete = copy.deepcopy(BINDING)
+                del incomplete[container][key]
+                self.assertFalse(VALIDATOR.is_valid(incomplete))
+        self.assertFalse(VALIDATOR.is_valid(dict(BINDING, challenge=dict(BINDING["challenge"], raw_nonce="secret"))))
+        self.assertFalse(VALIDATOR.is_valid(dict(BINDING, proof=dict(BINDING["proof"], bearer_token="secret"))))
+
+    def test_rejects_wrong_operation_and_unbound_or_unsafe_claims(self):
         for changes in (
             {"operation": "trade.order.commit"},
             {"operation": "HIGH_VALUE_APPROVAL"},
             {"intended_decision": "REJECTED"},
             {"browser_amount": 1},
             {"access_token": "raw"},
+            {"proof_token": "raw"},
             {"authentication_binding": "opaque-session"},
             {"seller_legal_entity_id": "legacy_alias"},
-            {"currency": "ugx"},
+            {"currency": "zar"},
+            {"currency_scale": 5},
             {"approval_revision": 0},
-            {"amount_minor": 9007199254740992},
+            {"amount_minor": 0},
+            {"step_up_rule": dict(BINDING["step_up_rule"], threshold_minor=0)},
+            {"idempotency_key": "not-a-uuid"},
         ):
             with self.subTest(changes=changes):
                 self.assertFalse(VALIDATOR.is_valid(dict(BINDING, **changes)))
 
-    def test_rejects_missing_quote_version_and_missing_threshold_rule(self):
-        for container, key in (("purchase", "version"), ("step_up_rule", "threshold_minor"),
-                               ("step_up_rule", "comparison")):
-            with self.subTest(container=container, key=key):
-                incomplete = copy.deepcopy(BINDING)
-                del incomplete[container][key]
-                self.assertFalse(VALIDATOR.is_valid(incomplete))
+    def test_all_external_schema_references_resolve(self):
+        self.assertTrue(VALIDATOR.is_valid(BINDING))
+        self.assertTrue(VALUATION_VALIDATOR.is_valid(VALUATION))
 
-    def test_revision_and_money_boundaries(self):
-        safe_max = 9007199254740991
-        self.assertTrue(VALIDATOR.is_valid(dict(BINDING, approval_revision=safe_max)))
-        self.assertTrue(VALIDATOR.is_valid(dict(BINDING, amount_minor=safe_max)))
-        for patch in (
-            {"approval_revision": safe_max + 1},
-            {"purchase": dict(BINDING["purchase"], version=0)},
-            {"step_up_rule": dict(BINDING["step_up_rule"], threshold_minor=-1)},
-            {"step_up_rule": dict(BINDING["step_up_rule"], currency="ZAR")},
-            {"proof_token": "synthetic"},
+    def test_digest_vectors_match_canonical_bytes_and_expected_sha256(self):
+        for vector in VECTORS["vectors"]:
+            with self.subTest(vector=vector["name"]):
+                document = vector["input"]
+                if vector["name"] == "purchase-facts-v1":
+                    canonical = canonical_bytes(normalize_purchase_facts(document))
+                elif vector["name"] == "buyer-commitment-valuation-existing-profile":
+                    canonical = canonical_bytes(normalize_valuation(document))
+                else:
+                    canonical = canonical_bytes(document)
+                self.assertEqual(vector["canonical_utf8"].encode("utf-8"), canonical)
+                if vector["domain"] is None:
+                    actual = "sha256:" + hashlib.sha256(canonical).hexdigest()
+                else:
+                    actual = domain_digest(vector["domain"], document if vector["name"] != "purchase-facts-v1" else normalize_purchase_facts(document))
+                self.assertEqual(vector["expected_digest"], actual)
+
+    def test_nonce_vector_is_32_bytes_and_matches_sha256(self):
+        raw = base64.urlsafe_b64decode(VECTORS["nonce_vector"]["raw_base64url"] + "===")
+        self.assertEqual(32, len(raw))
+        self.assertEqual(
+            VECTORS["nonce_vector"]["sha256"],
+            "sha256:" + hashlib.sha256(raw).hexdigest(),
+        )
+
+    def test_transaction_digest_changes_for_every_material_purchase_fact(self):
+        base = transaction_digest(TRANSACTION)
+        mutations = []
+
+        changed = copy.deepcopy(TRANSACTION)
+        changed["lines"][0]["quantity"] = "2.001"
+        mutations.append(("quantity", changed))
+        changed = copy.deepcopy(TRANSACTION)
+        changed["lines"][0]["position"] = 2
+        mutations.append(("line position", changed))
+        changed = copy.deepcopy(TRANSACTION)
+        changed["lines"][0]["discount_minor"] -= 1
+        mutations.append(("discount", changed))
+        changed = copy.deepcopy(TRANSACTION)
+        changed["lines"][0]["tax_minor"] += 1
+        mutations.append(("tax", changed))
+        changed = copy.deepcopy(TRANSACTION)
+        changed["charges"][0]["amount_minor"] += 1
+        mutations.append(("duty", changed))
+        changed = copy.deepcopy(TRANSACTION)
+        changed["charges"][1]["amount_minor"] += 1
+        mutations.append(("handling", changed))
+        changed = copy.deepcopy(TRANSACTION)
+        changed["charges"][2]["amount_minor"] += 1
+        mutations.append(("insurance", changed))
+        changed = copy.deepcopy(TRANSACTION)
+        changed["charges"][3]["amount_minor"] += 1
+        mutations.append(("freight", changed))
+        for key, value in (
+            ("incoterm", "CIF"),
+            ("terms_revision", "terms_2026_11_02"),
+            ("market_id", "zuribeans_ug"),
+            ("seller_legal_entity_id", "SYNTHETIC-LE-02"),
+            ("tenant_id", "tn_other"),
+            ("currency", {"code": "ZAR", "scale": 3}),
+            ("approval", {"id": TRANSACTION["approval"]["id"], "revision": 8}),
+            ("purchase", dict(TRANSACTION["purchase"], version=13)),
+            ("buyer_organisation_id", "b2borg_other"),
         ):
-            with self.subTest(patch=patch):
-                self.assertFalse(VALIDATOR.is_valid(dict(BINDING, **patch)))
+            changed = copy.deepcopy(TRANSACTION)
+            changed[key] = value
+            mutations.append((key, changed))
+
+        for label, changed in mutations:
+            with self.subTest(label=label):
+                self.assertNotEqual(base, transaction_digest(changed))
+
+    def test_semantic_collection_order_is_canonical_but_line_position_is_bound(self):
+        reversed_lines = copy.deepcopy(TRANSACTION)
+        reversed_lines["lines"].reverse()
+        self.assertEqual(transaction_digest(TRANSACTION), transaction_digest(reversed_lines))
+        reversed_charges = copy.deepcopy(TRANSACTION)
+        reversed_charges["charges"].reverse()
+        self.assertEqual(transaction_digest(TRANSACTION), transaction_digest(reversed_charges))
+        moved = copy.deepcopy(TRANSACTION)
+        moved["lines"][0]["position"], moved["lines"][1]["position"] = (
+            moved["lines"][1]["position"], moved["lines"][0]["position"]
+        )
+        self.assertNotEqual(transaction_digest(TRANSACTION), transaction_digest(moved))
+
+    def test_authority_digest_changes_for_principal_relationship_and_policy_facts(self):
+        base = authority_digest(AUTHORITY)
+        mutations = (
+            ("approver", "approver_principal_id", "019a0915-a8c0-7000-8000-000000000009"),
+            ("initiator", "initiator_principal_id", "019a0915-a8c0-7000-8000-000000000008"),
+            ("membership revision", "buyer_membership_revision", 9),
+            ("approver role revision", "approver_role_revision", 6),
+            ("approval policy", "approval_policy_revision", "approval_policy_2026_11_02"),
+            ("market", "market_id", "zuribeans_ug"),
+            ("tenant", "tenant_id", "tn_other"),
+            ("seller", "seller_legal_entity_id", "SYNTHETIC-LE-02"),
+            ("CP decision", "capability_decision_reference", "synthetic:cp-decision/02"),
+            ("CP context", "cp_context_id", "6f1c2a9e-4b7d-4c1e-9a3f-2d5e8b7c1a41"),
+        )
+        for label, key, value in mutations:
+            with self.subTest(label=label):
+                changed = copy.deepcopy(AUTHORITY)
+                changed[key] = value
+                self.assertNotEqual(base, authority_digest(changed))
+        changed = copy.deepcopy(AUTHORITY)
+        changed["seller_binding_reference"]["binding_version"] += 1
+        self.assertNotEqual(base, authority_digest(changed))
+        changed = copy.deepcopy(AUTHORITY)
+        changed["step_up_rule"]["threshold_minor"] += 1
+        self.assertNotEqual(base, authority_digest(changed))
+
+    def test_authentication_binding_changes_for_every_handoff_identity(self):
+        base = authentication_binding(AUTHENTICATION)
+        mutations = (
+            ("issuer", "issuer", "https://iam-other.example.test"),
+            ("subject", "subject", "sub_other"),
+            ("provider session", "provider_session_binding", "sha256:" + "3" * 64),
+            ("BFF session", "bff_session_binding", "sha256:" + "4" * 64),
+            ("attempt", "attempt_id", "019a0915-a8c0-7000-8000-000000000005"),
+            ("idempotency", "idempotency_key", "019a0915-a8c0-7000-8000-000000000006"),
+        )
+        for label, key, value in mutations:
+            with self.subTest(label=label):
+                changed = copy.deepcopy(AUTHENTICATION)
+                changed[key] = value
+                self.assertNotEqual(base, authentication_binding(changed))
+        for label, key, value in (
+            ("challenge id", "id", "challenge_synthetic_02"),
+            ("nonce", "nonce_digest", "sha256:" + "5" * 64),
+            ("challenge expiry", "expires_at", "2026-12-03T12:00:29Z"),
+        ):
+            with self.subTest(label=label):
+                changed = copy.deepcopy(AUTHENTICATION)
+                changed["challenge"][key] = value
+                self.assertNotEqual(base, authentication_binding(changed))
+        for label, key, value in (
+            ("proof id", "id", "proof_synthetic_02"),
+            ("proof expiry", "expires_at", "2026-12-03T12:00:29Z"),
+        ):
+            with self.subTest(label=label):
+                changed = copy.deepcopy(AUTHENTICATION)
+                changed["proof"][key] = value
+                self.assertNotEqual(base, authentication_binding(changed))
+
+    def test_binding_matches_complete_valuation_and_separate_actors(self):
+        self.assertTrue(coherent(BINDING, VALUATION, TRANSACTION))
+        self.assertEqual([], VALUATION_VALIDATOR.iter_errors(VALUATION))
+        self.assertEqual(466000, VALUATION["buyer_commitment_amount_minor"])
+        self.assertEqual(BINDING["amount_minor"], VALUATION["buyer_commitment_amount_minor"])
+
+    def test_rejects_cross_field_mismatch_and_stale_or_ineligible_values(self):
+        cases = []
+        changed = copy.deepcopy(BINDING)
+        changed["approver_principal_id"] = changed["initiator_principal_id"]
+        cases.append(("same initiator and approver", changed))
+        changed = copy.deepcopy(BINDING)
+        changed["amount_minor"] += 1
+        cases.append(("amount mismatch", changed))
+        changed = copy.deepcopy(BINDING)
+        changed["currency"] = "UGX"
+        cases.append(("currency mismatch", changed))
+        changed = copy.deepcopy(BINDING)
+        changed["currency_scale"] += 1
+        cases.append(("currency scale mismatch", changed))
+        changed = copy.deepcopy(BINDING)
+        changed["step_up_rule"]["currency"] = "UGX"
+        cases.append(("step-up currency mismatch", changed))
+        changed = copy.deepcopy(BINDING)
+        changed["purchase"]["version"] += 1
+        cases.append(("stale purchase version", changed))
+        changed = copy.deepcopy(BINDING)
+        changed["valuation_digest"] = "sha256:" + "0" * 64
+        cases.append(("valuation digest mismatch", changed))
+        changed = copy.deepcopy(BINDING)
+        changed["transaction_digest"] = "sha256:" + "0" * 64
+        cases.append(("transaction digest mismatch", changed))
+        changed = copy.deepcopy(BINDING)
+        changed["step_up_rule"]["threshold_minor"] = changed["amount_minor"] + 1
+        cases.append(("threshold not met", changed))
+        for label, changed in cases:
+            with self.subTest(label=label):
+                self.assertFalse(coherent(changed, VALUATION, TRANSACTION))
+
+    def test_challenge_and_proof_lifetimes_are_bounded(self):
+        self.assertTrue(coherent(BINDING, VALUATION, TRANSACTION))
+        changed = copy.deepcopy(BINDING)
+        changed["challenge"]["expires_at"] = "2026-12-03T12:00:31Z"
+        self.assertFalse(coherent(changed, VALUATION, TRANSACTION))
+        changed = copy.deepcopy(BINDING)
+        changed["proof"]["expires_at"] = "2026-12-03T12:00:31Z"
+        self.assertFalse(coherent(changed, VALUATION, TRANSACTION))
+        changed = copy.deepcopy(BINDING)
+        changed["proof"]["authenticated_at"] = "2026-12-03T12:00:31Z"
+        self.assertFalse(coherent(changed, VALUATION, TRANSACTION))
+        changed = copy.deepcopy(BINDING)
+        changed["challenge"]["expires_at"] = changed["challenge"]["issued_at"]
+        self.assertFalse(coherent(changed, VALUATION, TRANSACTION))
+
+    def test_idempotency_and_replay_protocol_vectors(self):
+        for vector in VECTORS["replay_vectors"]:
+            with self.subTest(vector=vector["name"]):
+                self.assertEqual(
+                    vector["expected"],
+                    replay_disposition(vector["existing"], vector["incoming"]),
+                )
+
+    def test_canonicalizer_rejects_float_and_non_nfc_text(self):
+        with self.assertRaises(ValueError):
+            canonical_bytes({"amount": 1.5})
+        with self.assertRaises(ValueError):
+            canonical_bytes({"label": "e\u0301"})
 
 
 if __name__ == "__main__":
