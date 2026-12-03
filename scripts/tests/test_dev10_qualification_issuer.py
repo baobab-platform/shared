@@ -7,6 +7,62 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import dev10_qualification_issuer as issuer
 
 
+class ReleaseApprovalTests(unittest.TestCase):
+    def setUp(self):
+        self.record = {"approver": "release-approver"}
+        self.environment = {
+            "name": "dev10-qualification",
+            "protection_rules": [{
+                "type": "required_reviewers",
+                "prevent_self_review": True,
+                "reviewers": [{
+                    "type": "User",
+                    "reviewer": {"id": 12345, "login": "release-approver"}
+                }]
+            }]
+        }
+        self.approvals = [{
+            "state": "approved",
+            "user": {"id": 12345, "login": "release-approver"},
+            "environments": [{"name": "dev10-qualification"}]
+        }]
+
+    def test_configured_independent_approver_is_bound_to_run_approval(self):
+        result = issuer.validate_release_approval(
+            self.environment, self.approvals, self.record)
+        self.assertEqual(result["approver_id"], 12345)
+        self.assertEqual(result["approver"], "release-approver")
+
+    def test_unconfigured_or_different_approver_is_rejected(self):
+        approvals = [dict(self.approvals[0],
+                          user={"id": 999, "login": "other-user"})]
+        with self.assertRaises(ValueError):
+            issuer.validate_release_approval(self.environment, approvals, self.record)
+
+    def test_unapproved_or_wrong_environment_is_rejected(self):
+        for approval in (
+            dict(self.approvals[0], state="rejected"),
+            dict(self.approvals[0], environments=[{"name": "other"}]),
+            dict(self.approvals[0], state="pending")
+        ):
+            with self.assertRaises(ValueError):
+                issuer.validate_release_approval(
+                    self.environment, [approval], self.record)
+
+    def test_missing_reviewer_or_self_review_protection_is_rejected(self):
+        environment = dict(self.environment, protection_rules=[])
+        with self.assertRaises(ValueError):
+            issuer.validate_release_approval(environment, self.approvals, self.record)
+        environment = {"name": "dev10-qualification",
+                       "protection_rules": [{
+                           "type": "required_reviewers",
+                           "prevent_self_review": False,
+                           "reviewers": self.environment["protection_rules"][0]["reviewers"]
+                       }]}
+        with self.assertRaises(ValueError):
+            issuer.validate_release_approval(environment, self.approvals, self.record)
+
+
 class DecisionTests(unittest.TestCase):
     def test_required(self):
         self.assertEqual(issuer.decide("REQUIRED", ["success"] * 5, "failure", [], False)[0],
