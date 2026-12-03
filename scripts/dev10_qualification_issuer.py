@@ -312,7 +312,7 @@ def bound_open_pr(token, number, base, head):
     return pr
 
 
-def associated_pr(run, number, base, head):
+def associated_pr(run, number, base, head, head_ref):
     matches = [pr for pr in (run.get("pull_requests") or [])
                if isinstance(pr, dict) and pr.get("number") == number]
     if len(matches) != 1:
@@ -324,12 +324,12 @@ def associated_pr(run, number, base, head):
     head_repo = head_data.get("repo") or {}
     if (base_data.get("sha") != base or base_data.get("ref") != "main" or
             base_repo.get("id") != REPO_ID or head_data.get("sha") != head or
-            head_repo.get("id") != REPO_ID):
+            head_repo.get("id") != REPO_ID or head_data.get("ref") != head_ref):
         return None
     return pr
 
 
-def run_bound(run, number, base, head, path):
+def run_bound(run, number, base, head, head_ref, path):
     run_sha = run.get("head_sha")
     repository = run.get("repository") or {}
     head_repository = run.get("head_repository") or {}
@@ -337,11 +337,11 @@ def run_bound(run, number, base, head, path):
     return (
         run.get("event") == "pull_request" and
         isinstance(run_sha, str) and re.fullmatch(r"[0-9a-f]{40}", run_sha) is not None and
-        run.get("path") == path and
+        run.get("path") == path and run.get("head_branch") == head_ref and
         repository.get("id") == REPO_ID and
         head_repository.get("id") == REPO_ID and
         isinstance(attempt, int) and attempt >= 1 and
-        associated_pr(run, number, base, head) is not None
+        associated_pr(run, number, base, head, head_ref) is not None
     )
 
 
@@ -362,7 +362,7 @@ def jobs_for(token, number, base, head, head_ref, workflow):
             break
     else:
         raise ValueError("workflow history exceeds bounded 1000-run search")
-    matches = [run for run in runs if run_bound(run, number, base, head, path)]
+    matches = [run for run in runs if run_bound(run, number, base, head, head_ref, path)]
     require(matches, "missing exact PR/base/head workflow: " + workflow)
     # Never choose an older successful run over a newer pending or failing run.
     run = max(matches, key=lambda item: (item["created_at"], item["id"], item["run_attempt"]))
