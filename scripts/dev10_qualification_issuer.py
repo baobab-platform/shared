@@ -560,12 +560,21 @@ def main():
                     urllib.error.URLError) as error:
                 return sweep_open_prs(token, root, authority_raw, error)
         require(event in ("workflow_dispatch", "workflow_run") and
-                isinstance(args.pr, int) and args.pr > 0 and
-                isinstance(args.base, str) and isinstance(args.head, str),
-                "exact PR inputs are required outside the scheduled sweep")
-        base, head = sha(args.base), sha(args.head)
-        require(os.environ["GITHUB_SHA"] == base,
-                "issuer must run from exact current main")
+                isinstance(args.pr, int) and args.pr > 0 and isinstance(args.head, str),
+                "exact PR number and head are required outside the scheduled sweep")
+        head = sha(args.head)
+        if event == "workflow_run":
+            event_pr = api(token, PREFIX + "/pulls/" + str(args.pr))
+            base = sha(event_pr["base"]["sha"])
+            require(event_pr["head"]["sha"] == head,
+                    "workflow-run event head is no longer the current PR head")
+        else:
+            require(isinstance(args.base, str), "manual dispatch requires an exact base SHA")
+            base = sha(args.base)
+        if os.environ["GITHUB_SHA"] != base:
+            publish_blocked(token, args.pr, base, head, authority_raw,
+                            ValueError("PR base is not the current protected main SHA"))
+            return 1
     try:
         try:
             require(os.environ["DEV10_QUALIFICATION_APP_ID"] == str(APP_ID) and
