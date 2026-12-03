@@ -825,7 +825,7 @@ def latest_bound_run_sha(token, number, base, head, head_ref):
             break
     else:
         raise ValueError("CI workflow history exceeds bounded 1000-run search")
-    matches = [run for run in runs if run_bound(run, number, base, head, path)]
+    matches = [run for run in runs if run_bound(run, number, base, head, head_ref, path)]
     if not matches:
         return None
     run = max(matches, key=lambda item: (item["created_at"], item["id"], item["run_attempt"]))
