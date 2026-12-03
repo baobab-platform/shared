@@ -457,11 +457,17 @@ approved pins or connected qualification**:
 
 | Repository | Inspected `main` commit | Current limitation relevant to this proposal |
 | --- | --- | --- |
-| Shared | `5f1b657919bb4d418bc2e635ea4d7d033433e8e5` | Current main at reconciliation; this PR's contract remains Proposed |
+| Shared | `c6854e8d7853ce3f8ccccbb9f231bc9e5bb10af5` | Current main revalidated 3 December 2026; this PR's contract remains Proposed |
 | IAM | `c076c065cbd969046aa48ea2b58042ee7e4ed9ff` | N06 source has the 90s/30s A3 proof profile, but no Trade-facing proof-reference handoff |
 | Trade | `ea1f5551eab9bc8d4235b35b2be9726b2168ada8` | #240 adds policy-revision checks; no authoritative pending-approval endpoint/lifecycle or atomic proof/outcome transaction |
 | CP | `e51fb89a9c48a4cdab2cd77eaa2d752175999e03` | ADR-BCP-028 remains Proposed; no connected approval handoff |
 | ZuriBeans | `01ff94e96eac79ba4f2cf3f0c7b8224eee085ecc` | Consumer owner acceptance and exact source pin are not recorded here |
+
+The source pins were revalidated against each repository's current `main` on
+3 December 2026. Shared had advanced one commit from the earlier
+`5f1b6579...` snapshot to `c6854e8d...`; the other four recorded commits
+remain identical to their respective current `main` refs. This is a source
+freshness check only, not owner approval or runtime qualification.
 
 The IAM #151 merge and Trade #240 merge do not constitute acceptance of this
 cross-service protocol: their own records retain connected operation and
