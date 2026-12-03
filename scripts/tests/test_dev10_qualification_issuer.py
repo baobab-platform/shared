@@ -121,6 +121,16 @@ class ReleaseApprovalTests(unittest.TestCase):
 
 
 class ProtectedInputTests(unittest.TestCase):
+    def test_approval_bundle_covers_all_protected_inputs(self):
+        root = Path(__file__).resolve().parents[2]
+        bundle = issuer.approval_bundle(root)
+        self.assertEqual(set(bundle["sha256"]), set(issuer.approved_files(root)))
+        self.assertEqual(bundle["policy_sha256"],
+                         bundle["sha256"]["scripts/dev10_gate_routing.py"])
+        self.assertRegex(bundle["evaluator_commit"], r"^[0-9a-f]{40}$")
+        self.assertTrue(all(__import__("re").fullmatch(r"[0-9a-f]{64}", value)
+                            for value in bundle["sha256"].values()))
+
     def test_protected_evaluator_workflow_and_test_changes_block(self):
         for path in issuer.FILES:
             self.assertEqual(issuer.changed_protected_inputs([path]), [path])
