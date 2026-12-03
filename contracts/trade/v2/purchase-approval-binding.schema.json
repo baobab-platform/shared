@@ -1,0 +1,841 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.baobab-platform.com/trade/v2/purchase-approval-binding.schema.json",
+  "title": "Trade high-value purchase approval attempt binding",
+  "description": "Server-owned binding facts for the initial HIGH_VALUE_APPROVAL assurance profile. This object is neither a credential nor a policy decision. Its shape does not register an endpoint, capability, issuer policy or grant.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "operation",
+    "iam_assurance_operation",
+    "intended_decision",
+    "digest_profile",
+    "attempt_id",
+    "idempotency_key",
+    "challenge",
+    "proof",
+    "authentication_binding",
+    "approver_principal_id",
+    "initiator_principal_id",
+    "approver_role_revision",
+    "tenant_id",
+    "seller_legal_entity_id",
+    "canonical_organisation_id",
+    "buyer_organisation_id",
+    "buyer_membership_id",
+    "membership_revision",
+    "seller_binding_reference",
+    "cp_context_id",
+    "capability_decision_reference",
+    "market_id",
+    "approval_id",
+    "approval_revision",
+    "approval_policy_revision",
+    "purchase",
+    "amount_minor",
+    "currency",
+    "currency_scale",
+    "valuation_id",
+    "valuation_digest",
+    "transaction_digest",
+    "step_up_rule",
+    "authority_digest"
+  ],
+  "properties": {
+    "operation": {
+      "const": "trade.purchase-approval.decide"
+    },
+    "intended_decision": {
+      "const": "APPROVED"
+    },
+    "digest_profile": {
+      "const": "BAOBAB_TRADE_PURCHASE_APPROVAL_V1",
+      "description": "Versioned, domain-separated digest profile defined in contracts/trade/v2/README.md."
+    },
+    "attempt_id": {
+      "$ref": "#/$defs/uuid",
+      "description": "Trade-minted identity for one challenge/proof attempt. It is immutable and cannot be reused with changed facts."
+    },
+    "idempotency_key": {
+      "$ref": "#/$defs/uuid",
+      "description": "Trade-minted retry key scoped to tenant, seller, approval and operation. Same key and same binding returns the original outcome; same key with different binding is refused."
+    },
+    "challenge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "nonce_digest",
+        "issued_at",
+        "expires_at"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/opaqueReference",
+          "description": "IAM-minted one-use challenge identity; not a credential."
+        },
+        "nonce_digest": {
+          "$ref": "#/$defs/digest",
+          "description": "SHA-256 of the 32-byte CSPRNG nonce. The raw nonce is never persisted in this binding."
+        },
+        "issued_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Must be no later than issued_at + 90 seconds and no later than current IAM/session evidence expiry."
+        }
+      },
+      "description": "IAM-owned challenge metadata bound to this attempt, operation, purchase/authority digests and current provider/BFF sessions. The nonce is consumed once."
+    },
+    "proof": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "authenticated_at",
+        "expires_at"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/opaqueReference",
+          "description": "IAM-owned, one-use proof reference. It is not a bearer token and is resolvable only through the authenticated server-to-server handoff."
+        },
+        "authenticated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Must be no later than authenticated_at + 30 seconds and no later than current IAM evidence, provider-session or BFF-session expiry."
+        }
+      },
+      "description": "Proof identity and lifetime returned by the IAM operation-specific handoff after successful challenge verification."
+    },
+    "authentication_binding": {
+      "$ref": "#/$defs/digest",
+      "description": "Domain-separated digest over IAM issuer and subject, provider-session binding, confidential BFF-session binding, both the IAM assurance operation and Trade operation, attempt/idempotency identities, challenge identity/nonce digest/lifetime, one-use proof identity/lifetime, valuation ID/digest/amount/currency/scale, transaction_digest and authority_digest. Raw session IDs, assertion bytes and bearer credentials never appear here."
+    },
+    "approver_principal_id": {
+      "$ref": "#/$defs/uuid"
+    },
+    "initiator_principal_id": {
+      "$ref": "#/$defs/uuid"
+    },
+    "approver_role_revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "tenant_id": {
+      "$ref": "../../control-plane/v1/domain.schema.json#/$defs/tenantId"
+    },
+    "seller_legal_entity_id": {
+      "$ref": "../../control-plane/v1/domain.schema.json#/$defs/canonicalLegalEntityId"
+    },
+    "canonical_organisation_id": {
+      "$ref": "../../organisation/v2/domain.schema.json#/$defs/organisationId"
+    },
+    "buyer_organisation_id": {
+      "$ref": "../../buyer-organisation/v1/domain.schema.json#/$defs/buyerOrganisationId"
+    },
+    "buyer_membership_id": {
+      "$ref": "../../buyer-organisation/v1/domain.schema.json#/$defs/buyerMembershipId"
+    },
+    "membership_revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "seller_binding_reference": {
+      "$ref": "seller-operating-binding.schema.json#/$defs/bindingReference"
+    },
+    "cp_context_id": {
+      "$ref": "#/$defs/uuid"
+    },
+    "capability_decision_reference": {
+      "$ref": "buyer-execution-context.schema.json#/$defs/evidenceReference"
+    },
+    "market_id": {
+      "$ref": "../../control-plane/v1/domain.schema.json#/$defs/resourceId"
+    },
+    "approval_id": {
+      "$ref": "#/$defs/resourceIdentifier",
+      "description": "Trade PurchaseApproval identifier in PENDING state at challenge creation and execution."
+    },
+    "approval_revision": {
+      "$ref": "#/$defs/revision",
+      "description": "Trade-owned approval row revision, distinct from the underlying purchase version."
+    },
+    "approval_policy_revision": {
+      "$ref": "#/$defs/resourceIdentifier",
+      "description": "Exact Trade policy revision that selected the approval requirement."
+    },
+    "purchase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id",
+        "version"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "CART",
+            "QUOTATION"
+          ]
+        },
+        "id": {
+          "$ref": "#/$defs/resourceIdentifier"
+        },
+        "version": {
+          "$ref": "#/$defs/revision"
+        }
+      }
+    },
+    "amount_minor": {
+      "$ref": "#/$defs/positiveMinorUnits",
+      "description": "Must equal the complete buyer_commitment_amount_minor of the bound BuyerCommitmentValuation; not a subtotal or tender amount."
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "currency_scale": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4,
+      "description": "Authoritative minor-unit scale for currency; included in transaction_digest and checked against the governed currency metadata."
+    },
+    "valuation_id": {
+      "$ref": "#/$defs/uuid"
+    },
+    "valuation_digest": {
+      "$ref": "buyer-commitment-valuation.schema.json#/$defs/valuationDigest",
+      "description": "Exact valuation digest for the same purchase id/version, currency, transaction_digest and amount_minor."
+    },
+    "transaction_digest": {
+      "$ref": "#/$defs/digest",
+      "description": "BAOBAB_TRADE_PURCHASE_APPROVAL_V1 digest of the immutable purchase facts, including ordered lines, quantities, prices, discounts, tax, freight, duties, handling, insurance, commercial terms, currency/scale, seller, buyer, Market and exact purchase/approval versions."
+    },
+    "step_up_rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "policy_revision",
+        "threshold_minor",
+        "currency",
+        "comparison"
+      ],
+      "properties": {
+        "policy_revision": {
+          "$ref": "#/$defs/resourceIdentifier"
+        },
+        "threshold_minor": {
+          "$ref": "#/$defs/positiveMinorUnits"
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        },
+        "comparison": {
+          "enum": [
+            "ABOVE",
+            "AT_OR_ABOVE"
+          ]
+        }
+      },
+      "description": "Applicable governed A3 step-up rule. Its currency must equal the transaction currency. The approver's independent spending ceiling remains a distinct business constraint."
+    },
+    "authority_digest": {
+      "$ref": "#/$defs/digest",
+      "description": "BAOBAB_TRADE_PURCHASE_APPROVAL_V1 digest of current Principal, tenant, buyer Organisation/membership revision, seller LegalEntity/binding revision, Market, CP context/decision, approver role revision, Trade approval policy revision and step-up rule."
+    },
+    "iam_assurance_operation": {
+      "const": "HIGH_VALUE_APPROVAL",
+      "description": "IAM-N06 assurance operation mapped to the Trade operation. The mapping is explicit and must be approved by IAM and Trade."
+    }
+  },
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "resourceIdentifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "opaqueReference": {
+      "type": "string",
+      "minLength": 12,
+      "maxLength": 160,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "positiveMinorUnits": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "purchaseLine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "line_id",
+        "position",
+        "product_id",
+        "variant_id",
+        "quantity",
+        "unit_price_minor",
+        "discount_minor",
+        "tax_minor"
+      ],
+      "properties": {
+        "line_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "position": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "product_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "variant_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "quantity": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "maxLength": 32
+        },
+        "unit_price_minor": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "discount_minor": {
+          "type": "integer",
+          "maximum": 0,
+          "minimum": -9007199254740991
+        },
+        "tax_minor": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "purchaseCharge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "component_kind",
+        "amount_minor",
+        "source_reference"
+      ],
+      "properties": {
+        "component_kind": {
+          "enum": [
+            "ORDER_DISCOUNT",
+            "SHIPPING",
+            "HANDLING",
+            "INSURANCE",
+            "SERVICE_CHARGE",
+            "DUTY_AND_IMPORT_CHARGE",
+            "REFUNDABLE_DEPOSIT"
+          ]
+        },
+        "amount_minor": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "source_reference": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "component_kind": {
+                "const": "ORDER_DISCOUNT"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "amount_minor": {
+                "maximum": 0
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "amount_minor": {
+                "minimum": 0
+              }
+            }
+          }
+        }
+      ]
+    },
+    "PurchaseFactsV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profile",
+        "tenant_id",
+        "seller_legal_entity_id",
+        "canonical_organisation_id",
+        "buyer_organisation_id",
+        "market_id",
+        "purchase",
+        "currency",
+        "incoterm",
+        "terms_revision",
+        "lines",
+        "charges"
+      ],
+      "properties": {
+        "profile": {
+          "const": "BAOBAB_TRADE_PURCHASE_APPROVAL_V1"
+        },
+        "tenant_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "seller_legal_entity_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "canonical_organisation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "buyer_organisation_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "market_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "purchase": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "id",
+            "version"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "CART",
+                "QUOTATION"
+              ]
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        },
+        "currency": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "scale"
+          ],
+          "properties": {
+            "code": {
+              "type": "string",
+              "pattern": "^[A-Z]{3}$"
+            },
+            "scale": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4
+            }
+          }
+        },
+        "incoterm": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        },
+        "terms_revision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "lines": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/$defs/purchaseLine"
+          }
+        },
+        "charges": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/$defs/purchaseCharge"
+          }
+        }
+      },
+      "description": "Closed PurchaseFactsV1 transaction digest preimage. All fields are required; no additional, optional or nullable fields are permitted. Lines and charges are set-like and have profile-defined deterministic ordering."
+    },
+    "AuthorityFactsV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profile",
+        "approval_id",
+        "approval_revision",
+        "approval_policy_revision",
+        "approver_principal_id",
+        "approver_role_revision",
+        "initiator_principal_id",
+        "tenant_id",
+        "seller_legal_entity_id",
+        "canonical_organisation_id",
+        "buyer_organisation_id",
+        "buyer_membership_id",
+        "buyer_membership_revision",
+        "seller_binding_reference",
+        "cp_context_id",
+        "capability_decision_reference",
+        "market_id",
+        "currency",
+        "step_up_rule"
+      ],
+      "properties": {
+        "profile": {
+          "const": "BAOBAB_TRADE_PURCHASE_APPROVAL_V1"
+        },
+        "approval_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "approval_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "approval_policy_revision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "approver_principal_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "approver_role_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "initiator_principal_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "tenant_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "seller_legal_entity_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "canonical_organisation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "buyer_organisation_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "buyer_membership_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "buyer_membership_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "seller_binding_reference": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "binding_id",
+            "binding_version"
+          ],
+          "properties": {
+            "binding_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "binding_version": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        },
+        "cp_context_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "capability_decision_reference": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "market_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "currency": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "scale"
+          ],
+          "properties": {
+            "code": {
+              "type": "string",
+              "pattern": "^[A-Z]{3}$"
+            },
+            "scale": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4
+            }
+          }
+        },
+        "step_up_rule": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "policy_revision",
+            "threshold_minor",
+            "currency",
+            "comparison"
+          ],
+          "properties": {
+            "policy_revision": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "threshold_minor": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "currency": {
+              "type": "string",
+              "pattern": "^[A-Z]{3}$"
+            },
+            "comparison": {
+              "enum": [
+                "ABOVE",
+                "AT_OR_ABOVE"
+              ]
+            }
+          }
+        }
+      },
+      "description": "Closed AuthorityFactsV1 authority digest preimage. All fields are required; no additional, optional or nullable fields are permitted."
+    },
+    "AuthenticationFactsV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profile",
+        "issuer",
+        "subject",
+        "provider_session_binding",
+        "bff_session_binding",
+        "operation",
+        "attempt_id",
+        "idempotency_key",
+        "challenge",
+        "proof",
+        "transaction_digest",
+        "authority_digest",
+        "iam_assurance_operation",
+        "valuation_id",
+        "valuation_digest",
+        "amount_minor",
+        "currency",
+        "currency_scale"
+      ],
+      "properties": {
+        "profile": {
+          "const": "BAOBAB_TRADE_PURCHASE_APPROVAL_V1"
+        },
+        "issuer": {
+          "type": "string",
+          "format": "uri"
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "provider_session_binding": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "bff_session_binding": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "operation": {
+          "const": "trade.purchase-approval.decide"
+        },
+        "attempt_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "idempotency_key": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "challenge": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "nonce_digest",
+            "issued_at",
+            "expires_at"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 12,
+              "maxLength": 160
+            },
+            "nonce_digest": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "issued_at": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "expires_at": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        },
+        "proof": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "authenticated_at",
+            "expires_at"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 12,
+              "maxLength": 160
+            },
+            "authenticated_at": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "expires_at": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        },
+        "transaction_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "authority_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "iam_assurance_operation": {
+          "const": "HIGH_VALUE_APPROVAL"
+        },
+        "valuation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "valuation_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "amount_minor": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        },
+        "currency_scale": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        }
+      },
+      "description": "Closed AuthenticationFactsV1 authentication digest preimage. All fields are required; no additional, optional or nullable fields are permitted."
+    }
+  }
+}
