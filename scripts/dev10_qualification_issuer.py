@@ -1,0 +1,327 @@
+"""Manually approved DEV-10 check issuer; never execute a candidate worktree."""
+import argparse
+import base64
+import datetime as dt
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+import dev10_gate_routing as routing
+
+REPO = "baobab-platform/shared"
+REPO_ID = 1330935636
+APP_ID = 6035611
+INSTALLATION_ID = 188482955
+ACTIONS_ID = 15368
+CONTEXT = "DEV-10 / Qualification Result"
+API = "https://api.github.com"
+PREFIX = "/repos/" + REPO
+FILES = (
+    "scripts/dev10_gate_routing.py",
+    "scripts/dev10_qualification_issuer.py",
+    ".github/workflows/dev10-qualification-issuer.yml",
+    "docs/engineering/dev10-routing-authority.md",
+)
+REQUIRED = {
+    "foundation.yml": ("foundation / Foundation / Result",
+                       "foundation / security / Security / PR"),
+    "ci.yml": ("Canonical CI / Result",),
+    "dev10-tooling.yml": ("DEV-10 / Independent Regression Result", "private-consumer"),
+}
+EXPERIENCE = ("Experience package build and tests",
+              "Storybook / Chromium a11y and visual contracts")
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def sha(value):
+    require(isinstance(value, str) and re.fullmatch(r"[0-9a-f]{40}", value),
+            "exact SHA required")
+    return value
+
+
+def timestamp(value):
+    result = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    require(result.tzinfo is not None, "timezone required")
+    return result
+
+
+def git(root, *args, env=None):
+    return subprocess.run(["git", "--no-replace-objects", "-C", str(root), *args],
+                          check=True, capture_output=True, env=env).stdout
+
+
+def read_authority(root, raw, now):
+    def unique(items):
+        result = {}
+        for key, value in items:
+            require(key not in result, "duplicate authority field")
+            result[key] = value
+        return result
+    record = json.loads(raw, object_pairs_hook=unique)
+    expected = {"schema": "dev10-qualification-authority.v1", "repository": REPO,
+                "repository_id": REPO_ID, "target_branch": "main",
+                "app_id": APP_ID, "installation_id": INSTALLATION_ID,
+                "check_context": CONTEXT, "policy": routing.POLICY,
+                "state": "APPROVED"}
+    require(all(record.get(k) == v for k, v in expected.items()), "unapproved authority")
+    for key in ("approval_reference", "approver", "custodian", "revocation_source"):
+        require(isinstance(record.get(key), str) and record[key].strip(),
+                "missing authority field: " + key)
+    require(timestamp(record["effective_at"]) <= now < timestamp(record["expires_at"]),
+            "authority not effective or expired")
+    commit = sha(record["evaluator_commit"])
+    git(root, "merge-base", "--is-ancestor", commit, "HEAD")
+    require(set(record["sha256"]) == set(FILES), "incomplete approved bundle")
+    for name in FILES:
+        data = (root / name).read_bytes()
+        require(data == git(root, "show", commit + ":" + name),
+                "approved bytes changed: " + name)
+        require(hashlib.sha256(data).hexdigest() == record["sha256"][name],
+                "approval digest mismatch: " + name)
+    return record
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def api(token, path, method="GET", payload=None):
+    require(path.startswith("/") and not path.startswith("//"), "invalid API path")
+    request = urllib.request.Request(API + path, method=method,
+        headers={"Authorization": "Bearer " + token, "Accept": "application/vnd.github+json",
+                 "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json"},
+        data=None if payload is None else json.dumps(payload).encode())
+    with urllib.request.build_opener(NoRedirect()).open(request, timeout=30) as response:
+        data = response.read(8_000_001)
+        require(len(data) <= 8_000_000, "API response too large")
+        return json.loads(data) if data else None
+
+
+def b64(data):
+    return base64.urlsafe_b64encode(data).rstrip(b"=")
+
+
+def authenticate(private_key):
+    now = int(time.time())
+    unsigned = b".".join((b64(b'{"alg":"RS256","typ":"JWT"}'),
+        b64(json.dumps({"iat": now - 60, "exp": now + 480, "iss": str(APP_ID)}).encode())))
+    with tempfile.TemporaryDirectory() as directory:
+        key = Path(directory) / "app.pem"
+        fd = os.open(key, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as stream:
+            stream.write(private_key)
+        signature = subprocess.run(["openssl", "dgst", "-sha256", "-sign", str(key)],
+                                   input=unsigned, capture_output=True, check=True).stdout
+    jwt = (unsigned + b"." + b64(signature)).decode()
+    app = api(jwt, "/app")
+    require(app["id"] == APP_ID and app["slug"] == "baobab-qualification",
+            "unexpected App identity")
+    installation = api(jwt, "/app/installations/" + str(INSTALLATION_ID))
+    require(installation["app_id"] == APP_ID and
+            installation["account"]["login"] == "baobab-platform" and
+            installation["repository_selection"] == "selected" and
+            installation.get("suspended_at") is None, "invalid installation")
+    allowed = {"actions": "read", "checks": "write", "statuses": "write",
+               "contents": "read", "metadata": "read", "pull_requests": "read"}
+    require(installation["permissions"] == allowed, "unexpected installation permissions")
+    issued = api(jwt, "/app/installations/" + str(INSTALLATION_ID) + "/access_tokens", "POST",
+                 {"repository_ids": [REPO_ID], "permissions": {
+                     "actions": "read", "checks": "write", "contents": "read",
+                     "metadata": "read", "pull_requests": "read"}})
+    token = issued["token"]
+    print("::add-mask::" + token, flush=True)
+    selected = api(token, "/installation/repositories?per_page=100")
+    require(selected["total_count"] == 1 and selected["repositories"][0]["id"] == REPO_ID,
+            "unexpected token repository scope")
+    return token
+
+
+def bound_pr(token, number, base, head):
+    pr = api(token, PREFIX + "/pulls/" + str(number))
+    require(pr["state"] == "open" and not pr["draft"] and
+            pr["base"]["repo"]["id"] == pr["head"]["repo"]["id"] == REPO_ID and
+            pr["base"]["ref"] == "main" and pr["base"]["sha"] == base and
+            pr["head"]["sha"] == head, "PR identity or refs changed")
+    branch = api(token, PREFIX + "/branches/main")
+    require(branch["protected"] is True and branch["commit"]["sha"] == base,
+            "main moved or unprotected")
+    return pr
+
+
+def run_bound(run, number, base, head, path):
+    return (run.get("event") == "pull_request" and run.get("head_sha") == head and
+            run.get("path") == path and run.get("repository", {}).get("id") == REPO_ID and
+            run.get("head_repository", {}).get("id") == REPO_ID and
+            any(p.get("number") == number and p.get("base", {}).get("sha") == base and
+                p.get("base", {}).get("ref") == "main" and
+                p.get("base", {}).get("repo", {}).get("id") == REPO_ID and
+                p.get("head", {}).get("sha") == head and
+                p.get("head", {}).get("repo", {}).get("id") == REPO_ID
+                for p in run.get("pull_requests", [])))
+
+
+def jobs_for(token, number, base, head, workflow):
+    path = ".github/workflows/" + workflow
+    listing = api(token, PREFIX + "/actions/workflows/" + workflow +
+                  "/runs?event=pull_request&head_sha=" + head + "&per_page=100")
+    require(listing["total_count"] <= 100, "ambiguous workflow history")
+    matches = [r for r in listing["workflow_runs"] if run_bound(r, number, base, head, path)]
+    require(matches, "missing exact-base workflow: " + workflow)
+    # Never choose an older successful run over a newer pending or failing run.
+    run = max(matches, key=lambda r: (r["created_at"], r["id"]))
+    require(run["status"] == "completed", "workflow not completed: " + workflow)
+    attempt = run["run_attempt"]
+    listing = api(token, PREFIX + "/actions/runs/" + str(run["id"]) +
+                  "/attempts/" + str(attempt) + "/jobs?per_page=100")
+    require(listing["total_count"] <= 100, "ambiguous job history")
+    jobs = {}
+    for job in listing["jobs"]:
+        require(job["name"] not in jobs, "duplicate job name")
+        require(job["run_id"] == run["id"] and job["head_sha"] == head and
+                job["status"] == "completed" and job["run_attempt"] == attempt,
+                "job identity mismatch")
+        jobs[job["name"]] = job
+    return run, jobs
+
+
+def checked_job(token, jobs, name, head):
+    require(name in jobs, "missing job: " + name)
+    job = jobs[name]
+    check = api(token, PREFIX + "/check-runs/" + str(job["id"]))
+    require(check["id"] == job["id"] and check["app"]["id"] == ACTIONS_ID and
+            check["head_sha"] == head and check["name"] == name and
+            check["status"] == "completed" and check["conclusion"] == job["conclusion"],
+            "check identity mismatch: " + name)
+    return job
+
+
+def source_acquisition_blocked(job):
+    # A validator failure is never excused. This recognises only the original
+    # second checkout failing before setup or matrix validation begins.
+    steps = job.get("steps", [])
+    checkouts = [s for s in steps if s["name"].startswith("Run actions/checkout@")]
+    validators = [s for s in steps if "scripts/check_dev10_matrix.py" in s["name"]]
+    return (job["conclusion"] == "failure" and len(checkouts) == 2 and
+            checkouts[0]["conclusion"] == "success" and
+            checkouts[1]["conclusion"] == "failure" and len(validators) == 1 and
+            validators[0]["conclusion"] == "skipped")
+
+
+def decide(route, engineering, source, experience, acquisition_blocked):
+    require(route in ("REQUIRED", "CANDIDATE_NOT_APPLICABLE"), "unknown applicability")
+    if not engineering or any(value != "success" for value in engineering):
+        return "failure", "Mandatory engineering evidence failed or missing"
+    if route == "CANDIDATE_NOT_APPLICABLE":
+        if len(experience) != 2 or any(value != "success" for value in experience):
+            return "failure", "Applicable Experience checks failed or missing"
+        if source == "success" or acquisition_blocked:
+            return "success", "Provider not applicable to reviewed chart-only scope"
+        return "failure", "Unexpected provider failure; no exemption"
+    if source == "success":
+        return "success", "Required source matrix and engineering evidence passed"
+    return "failure", "Required source evidence incomplete or failed"
+
+
+def evaluate(token, root, number, base, head):
+    bound_pr(token, number, base, head)
+    # Fetch Git objects only. Do not checkout, import or execute candidate files.
+    env = dict(os.environ, GIT_CONFIG_COUNT="1",
+               GIT_CONFIG_KEY_0="http.https://github.com/.extraheader",
+               GIT_CONFIG_VALUE_0="AUTHORIZATION: basic " +
+               base64.b64encode(("x-access-token:" + token).encode()).decode())
+    git(root, "fetch", "--no-tags", "https://github.com/" + REPO + ".git",
+        "refs/pull/" + str(number) + "/head", env=env)
+    require(git(root, "rev-parse", "FETCH_HEAD").decode().strip() == head, "fetched head changed")
+    route = routing.evaluate(root, base, head)
+    require(route["merge_base_sha"] == base, "candidate must include current base")
+    engineering, experience, evidence = [], [], {}
+    source = None
+    for workflow, names in REQUIRED.items():
+        run, jobs = jobs_for(token, number, base, head, workflow)
+        evidence[workflow] = {"run_id": run["id"], "attempt": run["run_attempt"], "jobs": {}}
+        for name in names:
+            job = checked_job(token, jobs, name, head)
+            engineering.append(job["conclusion"])
+            evidence[workflow]["jobs"][name] = job["id"]
+        if workflow == "dev10-tooling.yml":
+            source = checked_job(token, jobs, "source-matrix", head)
+            evidence[workflow]["jobs"]["source-matrix"] = source["id"]
+    if route["provider_qualification"] == "CANDIDATE_NOT_APPLICABLE":
+        run, jobs = jobs_for(token, number, base, head, "experience-foundations.yml")
+        evidence["experience-foundations.yml"] = {"run_id": run["id"], "attempt": run["run_attempt"], "jobs": {}}
+        for name in EXPERIENCE:
+            job = checked_job(token, jobs, name, head)
+            experience.append(job["conclusion"])
+            evidence["experience-foundations.yml"]["jobs"][name] = job["id"]
+    conclusion, reason = decide(route["provider_qualification"], engineering,
+                                source["conclusion"], experience, source_acquisition_blocked(source))
+    return conclusion, reason, route, evidence
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pr", required=True, type=int)
+    parser.add_argument("--base", required=True)
+    parser.add_argument("--head", required=True)
+    args = parser.parse_args()
+    root = Path(__file__).resolve().parents[1]
+    require(args.pr > 0, "invalid PR")
+    base, head = sha(args.base), sha(args.head)
+    require(os.environ["GITHUB_REF"] == "refs/heads/main" and
+            os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch" and
+            os.environ["GITHUB_REPOSITORY"] == REPO and
+            int(os.environ["GITHUB_REPOSITORY_ID"]) == REPO_ID and
+            git(root, "rev-parse", "HEAD").decode().strip() == os.environ["GITHUB_SHA"] == base,
+            "issuer must run from exact current main")
+    require(os.environ["DEV10_QUALIFICATION_APP_ID"] == str(APP_ID) and
+            os.environ["DEV10_QUALIFICATION_INSTALLATION_ID"] == str(INSTALLATION_ID),
+            "configured issuer identity mismatch")
+    authority_raw = os.environ["DEV10_QUALIFICATION_AUTHORITY"]
+    record = read_authority(root, authority_raw, dt.datetime.now(dt.timezone.utc))
+    token = authenticate(os.environ.pop("DEV10_QUALIFICATION_APP_PRIVATE_KEY"))
+    try:
+        bound_pr(token, args.pr, base, head)
+        conclusion, reason, route, evidence = evaluate(token, root, args.pr, base, head)
+        receipt = {"repository_id": REPO_ID, "pr": args.pr, "base_sha": base, "head_sha": head,
+                   "issuer_app_id": APP_ID, "installation_id": INSTALLATION_ID,
+                   "authority_sha256": hashlib.sha256(authority_raw.encode()).hexdigest(),
+                   "approval_reference": record["approval_reference"],
+                   "evaluator_commit": record["evaluator_commit"], "policy": routing.POLICY,
+                   "result": conclusion, "reason": reason, "routing": route, "evidence": evidence}
+        # Re-read exact refs and authority expiry; no publication for an obsolete candidate.
+        bound_pr(token, args.pr, base, head)
+        read_authority(root, authority_raw, dt.datetime.now(dt.timezone.utc))
+        check = api(token, PREFIX + "/check-runs", "POST",
+                    {"name": CONTEXT, "head_sha": head, "status": "completed",
+                     "conclusion": conclusion, "external_id": "res02:" + str(args.pr) + ":" + base + ":" + head,
+                     "output": {"title": reason, "summary": "```json\n" +
+                                json.dumps(receipt, sort_keys=True, indent=2) + "\n```"}})
+        require(check["app"]["id"] == APP_ID and check["head_sha"] == head and
+                check["name"] == CONTEXT and check["conclusion"] == conclusion,
+                "published check identity mismatch")
+        print("Published check " + str(check["id"]) + ": " + conclusion)
+        return 0 if conclusion == "success" else 1
+    finally:
+        api(token, "/installation/token", "DELETE")
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as error:
+        # Do not print exception bodies, environment data, credentials or signed URLs.
+        print("Qualification blocked: " + type(error).__name__)
+        raise SystemExit(1)
