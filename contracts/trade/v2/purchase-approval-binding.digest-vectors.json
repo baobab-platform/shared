@@ -13,22 +13,37 @@
   "canonical_text_vectors": [
     {
       "name": "composed-key-and-value",
-      "input": {"\u00e9": ["caf\u00e9"]},
+      "input": {
+        "é": [
+          "café"
+        ]
+      },
       "expected_utf8_hex": "7b22c3a9223a5b22636166c3a9225d7d"
     },
     {
       "name": "decomposed-value",
-      "input": {"\u00e9": ["cafe\u0301"]},
+      "input": {
+        "é": [
+          "café"
+        ]
+      },
       "error": "digest strings must be Unicode NFC"
     },
     {
       "name": "decomposed-key",
-      "input": {"e\u0301": ["caf\u00e9"]},
+      "input": {
+        "é": [
+          "café"
+        ]
+      },
       "error": "digest object keys must be NFC strings"
     },
     {
       "name": "would-collide-if-normalized",
-      "input": {"\u00e9": 1, "e\u0301": 2},
+      "input": {
+        "é": 1,
+        "é": 2
+      },
       "error": "digest object keys must be NFC strings"
     }
   ],
@@ -323,6 +338,41 @@
         "binding_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
       },
       "expected": "TERMINAL_APPROVAL_NO_REEXECUTION"
+    }
+  ],
+  "canonical_json_vectors": [
+    {
+      "name": "control-and-escapes",
+      "input": {
+        "control": "\u0000\b\t\n\f\r\u001f",
+        "escaped": "quote:\" backslash:\\"
+      },
+      "canonical_utf8": "{\"control\":\"\\u0000\\b\\t\\n\\f\\r\\u001f\",\"escaped\":\"quote:\\\" backslash:\\\\\"}",
+      "expected_digest": "sha256:0458cc9ef6002f7b7778128c0607ce503496e1bbe406bb71047f499fcbeb449a"
+    },
+    {
+      "name": "unicode-scalar-edges",
+      "input": {
+        "unicode": "é  😀",
+        "controls": "\u0001\u000b\u001e"
+      },
+      "canonical_utf8": "{\"controls\":\"\\u0001\\u000b\\u001e\",\"unicode\":\"é  😀\"}",
+      "expected_digest": "sha256:f8475bca721969ff338f59ac5aaa88b2d67a33e1ba251c19c9bb08b8b80e5deb"
+    },
+    {
+      "name": "nested-escapes",
+      "input": {
+        "nested": [
+          "line\nfeed",
+          "tab\tvalue",
+          {
+            "quote": "\"",
+            "slash": "\\"
+          }
+        ]
+      },
+      "canonical_utf8": "{\"nested\":[\"line\\nfeed\",\"tab\\tvalue\",{\"quote\":\"\\\"\",\"slash\":\"\\\\\"}]}",
+      "expected_digest": "sha256:64585a050273d2ce361db0a390a419a658e622ca4c7f53d7e45c0b5426bd2ad5"
     }
   ]
 }
