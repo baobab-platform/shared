@@ -153,6 +153,32 @@ def coherent(binding, valuation, transaction_input):
         return False
     if binding["authentication_binding"] != AUTHENTICATION_VECTOR["expected_digest"]:
         return False
+    for binding_key, authority_key in (
+        ("approval_policy_revision", "approval_policy_revision"),
+        ("approver_role_revision", "approver_role_revision"),
+        ("tenant_id", "tenant_id"),
+        ("seller_legal_entity_id", "seller_legal_entity_id"),
+        ("canonical_organisation_id", "canonical_organisation_id"),
+        ("buyer_organisation_id", "buyer_organisation_id"),
+        ("buyer_membership_id", "buyer_membership_id"),
+        ("membership_revision", "buyer_membership_revision"),
+        ("seller_binding_reference", "seller_binding_reference"),
+        ("cp_context_id", "cp_context_id"),
+        ("capability_decision_reference", "capability_decision_reference"),
+        ("market_id", "market_id"),
+        ("step_up_rule", "step_up_rule"),
+    ):
+        if binding[binding_key] != AUTHORITY[authority_key]:
+            return False
+    for binding_key, transaction_key in (
+        ("tenant_id", "tenant_id"),
+        ("seller_legal_entity_id", "seller_legal_entity_id"),
+        ("canonical_organisation_id", "canonical_organisation_id"),
+        ("buyer_organisation_id", "buyer_organisation_id"),
+        ("market_id", "market_id"),
+    ):
+        if binding[binding_key] != transaction_input[transaction_key]:
+            return False
     if binding["iam_assurance_operation"] != "HIGH_VALUE_APPROVAL":
         return False
     if binding["initiator_principal_id"] == binding["approver_principal_id"]:
@@ -528,6 +554,21 @@ class PurchaseApprovalBindingTests(unittest.TestCase):
         changed = copy.deepcopy(BINDING)
         changed["approver_principal_id"] = changed["initiator_principal_id"]
         cases.append(("same initiator and approver", changed))
+        changed = copy.deepcopy(BINDING)
+        changed["approval_revision"] += 1
+        cases.append(("approval revision mismatch", changed))
+        changed = copy.deepcopy(BINDING)
+        changed["tenant_id"] = "tn_other"
+        cases.append(("tenant mismatch", changed))
+        changed = copy.deepcopy(BINDING)
+        changed["seller_legal_entity_id"] = "SYNTHETIC-LE-02"
+        cases.append(("seller mismatch", changed))
+        changed = copy.deepcopy(BINDING)
+        changed["membership_revision"] += 1
+        cases.append(("membership revision mismatch", changed))
+        changed = copy.deepcopy(BINDING)
+        changed["capability_decision_reference"] = "synthetic:cp-decision/02"
+        cases.append(("CP decision mismatch", changed))
         changed = copy.deepcopy(BINDING)
         changed["amount_minor"] += 1
         cases.append(("amount mismatch", changed))
