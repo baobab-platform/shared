@@ -392,6 +392,9 @@ class PurchaseApprovalBindingTests(unittest.TestCase):
         changed["lines"][0]["quantity"] = "2.001"
         mutations.append(("quantity", changed))
         changed = copy.deepcopy(TRANSACTION)
+        changed["lines"][0]["unit_price_minor"] += 1
+        mutations.append(("unit price", changed))
+        changed = copy.deepcopy(TRANSACTION)
         changed["lines"][0]["position"] = 2
         mutations.append(("line position", changed))
         changed = copy.deepcopy(TRANSACTION)
@@ -418,9 +421,13 @@ class PurchaseApprovalBindingTests(unittest.TestCase):
             ("market_id", "zuribeans_ug"),
             ("seller_legal_entity_id", "SYNTHETIC-LE-02"),
             ("tenant_id", "tn_other"),
-            ("currency", {"code": "ZAR", "scale": 3}),
+            ("currency scale", {"code": "ZAR", "scale": 3}),
+            ("currency code", {"code": "UGX", "scale": 0}),
             ("purchase", dict(TRANSACTION["purchase"], version=13)),
             ("buyer_organisation_id", "b2borg_other"),
+            ("canonical_organisation_id", "2c8e4f6a-1b3d-4e5f-8a7c-9d0e1f2a3b4d"),
+            ("purchase kind", dict(TRANSACTION["purchase"], kind="CART")),
+            ("purchase id", dict(TRANSACTION["purchase"], id="cart_synthetic01")),
         ):
             changed = copy.deepcopy(TRANSACTION)
             changed[key] = value
