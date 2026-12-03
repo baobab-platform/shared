@@ -20,7 +20,7 @@
     "visibility": "private",
     "onAutoForward": "silent"
   },
-  "postCreateCommand": "node --version",
+  "postCreateCommand": "baobab-verify --contract",
   "postStartCommand": "node scripts/codespaces/private-npm.mjs",
   "waitFor": "postCreateCommand",
   "customizations": {
@@ -44,5 +44,6 @@
         "dbaeumer.vscode-eslint"
       ]
     }
-  }
+  },
+  "updateContentCommand": "node --test scripts/codespaces/*.node.mjs"
 }
