@@ -14,15 +14,22 @@ Shared's current project contract is Node `24.21.0` (`.node-version`),
 Node engine `>=24`, pnpm `11.24.0` (`packageManager`), and Turbo
 `2.11.10`. The Shared `frontend` profile requires Node, pnpm, GitHub CLI
 and Turbo; the profile catalogue's minimum provider release is `1.4.4`.
-The v1.4.4 frontend digest is the previously published image recorded in the
-Shared row of the DEV-10 toolchain read-model snapshot (observed 2026-11-02);
-that historical record is not fresh runtime evidence. ADR-SHARED-047 permits
-restoration to v1.4.4 only
-as a bounded continuity measure with appropriate evidence; it does not treat
-an old publication as indefinite security approval. The v1.5.1 candidate is
-not promoted here because its exact provider and consumer evidence has not
-been independently re-established while the provider source repository
-remains inaccessible.
+The v1.4.4 frontend digest is recorded in the Shared row of the
+DEV-10 toolchain read-model snapshot at source commit
+`ef683c9f77d149c28f4ff3bcc59ca9aa2a514d7a` (observed 2026-11-02), which
+records Node 24.21.0 and pnpm 11.24.0 as effective consumer pins. That is a
+historical source snapshot, not fresh image-runtime or hosted-Codespaces
+evidence. ADR-SHARED-047 permits restoration to v1.4.4 only as a bounded
+continuity measure with appropriate evidence; it explicitly rejects treating
+an old publication as indefinite security approval.
+
+The v1.5.1 GA publication has historical provider release evidence, but the
+associated DEV-10 development-risk disposition expired on 2026-11-26. The
+provider repository is now blocked by GitHub HTTP 403, so current source,
+security inventory and revocation evidence cannot be refreshed. This PR does
+not renew that risk disposition or certify v1.4.4 as safer. The v1.4.4 image's
+current trusted publisher identity, source/provenance, SBOM and
+vulnerability/secret-scan evidence have not been established in this PR.
 
 The version change is intentionally limited to the Shared frontend profile.
 It does not change the normative profile catalogue, Node/pnpm project pins,
