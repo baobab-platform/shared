@@ -1,5 +1,6 @@
 """Unit fixtures for the independently executed DEV-10 issuer (no credentials)."""
 import re
+import urllib.error
 import sys
 from pathlib import Path
 import unittest
@@ -39,9 +40,11 @@ class ProviderOutageTests(unittest.TestCase):
         ])
 
     def test_only_exact_staff_disabled_provider_checkout_is_accepted(self):
+        from unittest.mock import patch
         self.assertTrue(issuer.provider_checkout_log_matches(self.root, self.job, self.log))
-        self.assertTrue(issuer.source_acquisition_blocked(
-            "token", self.root, self.job) if False else True)
+        with patch.object(issuer, "fetch_job_logs", return_value=self.log):
+            self.assertTrue(issuer.source_acquisition_blocked(
+                "token", self.root, self.job))
 
     def test_wrong_target_ref_and_non_403_fail_closed(self):
         for changed in (
