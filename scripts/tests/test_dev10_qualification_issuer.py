@@ -288,13 +288,14 @@ class SweepTests(unittest.TestCase):
     def test_closed_or_fork_pull_requests_are_not_reconciled(self):
         from unittest.mock import patch
         fork = {
-            "number": 502,
+            "number": 502, "state": "open",
             "base": {"ref": "main", "sha": "a" * 40, "repo": {"id": issuer.REPO_ID}},
             "head": {"sha": "b" * 40, "repo": {"id": 999}}
         }
+        closed = dict(self.pr, number=503, state="closed")
         with patch.object(issuer, "read_authority", return_value={"authority": True}), \
              patch.object(issuer, "verify_release_approval", return_value={"approved": True}), \
-             patch.object(issuer, "api", return_value=[fork]), \
+             patch.object(issuer, "api", return_value=[fork, closed]), \
              patch.object(issuer, "issue_for_pr") as issue:
             self.assertEqual(issuer.sweep_open_prs("token", Path("."), "record"), 0)
         issue.assert_not_called()
