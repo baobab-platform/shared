@@ -184,9 +184,9 @@ class CandidateAggregateLogTests(unittest.TestCase):
             }]
         }
         log = "\n".join([
-            "source-matrix=failure",
-            "independent-regressions=success",
-            "private-consumer=success",
+            "2026-12-03T05:00:00Z source-matrix=failure",
+            "2026-12-03T05:00:00Z independent-regressions=success",
+            "2026-12-03T05:00:00Z private-consumer=success",
             "::error::DEV-10 evidence incomplete or unsuccessful; no qualification granted"
         ])
         self.assertTrue(issuer.candidate_aggregate_log_matches(
@@ -211,9 +211,9 @@ class CandidateAggregateLogTests(unittest.TestCase):
             }]
         }
         log = "\n".join([
-            "source-matrix=success",
-            "independent-regressions=success",
-            "private-consumer=success",
+            "2026-12-03T05:00:00Z source-matrix=success",
+            "2026-12-03T05:00:00Z independent-regressions=success",
+            "2026-12-03T05:00:00Z private-consumer=success",
             "DEV-10 evidence aggregate passed; candidate only, not protected applicability or programme acceptance"
         ])
         self.assertTrue(issuer.candidate_aggregate_log_matches(
