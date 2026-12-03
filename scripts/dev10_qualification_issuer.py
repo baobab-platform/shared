@@ -30,6 +30,12 @@ FILES = (
     "scripts/dev10_qualification_issuer.py",
     ".github/workflows/dev10-qualification-issuer.yml",
     "docs/engineering/dev10-routing-authority.md",
+    ".github/workflows/foundation.yml",
+    ".github/workflows/ci.yml",
+    ".github/workflows/dev10-tooling.yml",
+    ".github/workflows/experience-foundations.yml",
+    "scripts/tests/test_dev10_gate_routing.py",
+    "scripts/tests/test_dev10_qualification_issuer.py",
 )
 REQUIRED = {
     "foundation.yml": ("foundation / Foundation / Result",
@@ -309,6 +315,11 @@ def decide(route, engineering, source, experience, acquisition_blocked):
     return "action_required", "BLOCKED: required provider evidence is missing or incomplete"
 
 
+def changed_protected_inputs(paths):
+    """Return protected evaluator, workflow and test inputs changed by a PR."""
+    return sorted(set(paths).intersection(FILES))
+
+
 def evaluate(token, root, number, base, head):
     bound_pr(token, number, base, head)
     # Fetch Git objects only. Do not checkout, import or execute candidate files.
@@ -321,6 +332,13 @@ def evaluate(token, root, number, base, head):
     require(git(root, "rev-parse", "FETCH_HEAD").decode().strip() == head, "fetched head changed")
     route = routing.evaluate(root, base, head)
     require(route["merge_base_sha"] == base, "candidate must include current base")
+    changed = git(root, "diff", "--name-only", "-z", base, head, "--").split(b"\\0")
+    changed = [path.decode("utf-8", errors="surrogateescape") for path in changed if path]
+    protected_changes = changed_protected_inputs(changed)
+    if protected_changes:
+        return ("action_required",
+                "BLOCKED: PR changes protected qualification evaluator, policy, workflow or tests",
+                route, {"protected_inputs_modified": protected_changes})
     engineering, experience, evidence = [], [], {}
     source = None
     for workflow, names in REQUIRED.items():
