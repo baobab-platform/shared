@@ -447,17 +447,22 @@ def decide(route, engineering, source, experience, acquisition_blocked):
             return "failure", "Applicable Experience checks failed"
         if len(experience) != 2 or any(value != "success" for value in experience):
             return "action_required", "BLOCKED: applicable Experience evidence missing or incomplete"
-        if (source == "success" or source == "skipped" or
-                (source == "failure" and acquisition_blocked)):
+        if source == "success" or source == "skipped":
             return "success", "Provider not applicable to reviewed chart-only scope"
+        if source == "failure" and acquisition_blocked is True:
+            return "success", "Provider not applicable; exact external acquisition block verified"
+        if source == "failure" and acquisition_blocked is None:
+            return "action_required", "BLOCKED: provider acquisition failure could not be independently classified"
         if source == "failure":
             return "failure", "Unexpected provider validation failure; no exemption"
         return "action_required", "BLOCKED: provider evidence state is missing or incomplete"
 
     if source == "success":
         return "success", "Required source matrix and engineering evidence passed"
-    if source == "failure" and acquisition_blocked:
+    if source == "failure" and acquisition_blocked is True:
         return "action_required", "BLOCKED: required provider evidence could not be acquired"
+    if source == "failure" and acquisition_blocked is None:
+        return "action_required", "BLOCKED: provider acquisition failure could not be independently classified"
     if source == "failure":
         return "failure", "Required provider source validation failed"
     return "action_required", "BLOCKED: required provider evidence is missing or incomplete"
@@ -540,7 +545,7 @@ def evaluate(token, root, number, base, head):
             experience.append(job["conclusion"])
             evidence["experience-foundations.yml"]["jobs"][name] = job["id"]
     conclusion, reason = decide(route["provider_qualification"], engineering,
-                                source["conclusion"], experience, source_acquisition_blocked(source))
+                                source["conclusion"], experience, source_acquisition_blocked(token, root, source))
     return conclusion, reason, route, evidence
 
 
