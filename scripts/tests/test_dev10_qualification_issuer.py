@@ -124,6 +124,17 @@ class ProtectedInputTests(unittest.TestCase):
             "packages/experience-charts/src/index.ts",
             "README.md"
         ]), [])
+        self.assertEqual(issuer.changed_protected_inputs([
+            ".github/workflows/reusable-foundation-security.yml",
+            ".github/actions/new-local-action/action.yaml"
+        ]), [
+            ".github/actions/new-local-action/action.yaml",
+            ".github/workflows/reusable-foundation-security.yml"
+        ])
+        root = Path(__file__).resolve().parents[2]
+        approved = issuer.approved_files(root)
+        self.assertIn(".github/workflows/reusable-foundation-security.yml", approved)
+        self.assertIn(".github/actions/derive-value-from-yaml/action.yml", approved)
 
 
 class DecisionTests(unittest.TestCase):
