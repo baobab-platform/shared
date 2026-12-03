@@ -307,7 +307,18 @@ The exact domains are:
 - `baobab.trade.purchase-approval.authority.v1`
 - `baobab.trade.purchase-approval.authentication.v1`
 
-The input objects are closed and versioned:
+The input objects are closed and versioned. Their machine-readable definitions are the
+`$defs/PurchaseFactsV1`, `$defs/AuthorityFactsV1` and
+`$defs/AuthenticationFactsV1` schemas in
+`purchase-approval-binding.schema.json`; each digest function validates its
+complete preimage against its corresponding closed schema before sorting or
+hashing. Nested objects are closed as well. All three preimages require every
+listed field; none currently has optional or nullable members. Unknown fields,
+missing fields, type substitutions, out-of-range integers and malformed
+formats are rejected. The purchase line and charge element shapes, identity
+rules and permitted charge kinds are part of `PurchaseFactsV1`, not consumer
+inference.
+
 
 **PurchaseFactsV1** (transaction digest) contains the profile, Tenant, seller
 LegalEntity, canonical and buyer Organisation,
@@ -338,6 +349,39 @@ authentication/expiry times, valuation ID/digest/amount/currency/scale, and
 the transaction and authority digests. Raw provider/BFF session identifiers,
 WebAuthn assertion bytes and bearer credentials are never included in the
 binding or browser response.
+
+The V1 valuation-to-purchase crosswalk is exact and source-preserving; it
+permits neither implicit aggregation nor unbound external components:
+
+- Each PurchaseFactsV1 line produces exactly three valuation components:
+  `MERCHANDISE` with `source_reference = line_id` and amount equal to
+  `quantity × unit_price_minor`; `ITEM_DISCOUNT` with
+  `source_reference = line_id + ":discount"` and the exact signed
+  `discount_minor`; and `TAX` with `source_reference = line_id + ":tax"`
+  and the exact `tax_minor`. Quantity multiplication uses exact decimal
+  arithmetic and must resolve to an integer minor-unit amount.
+- Each PurchaseFactsV1 charge produces exactly one valuation component with
+  the same `component_kind`, `source_reference` and `amount_minor`.
+  The V1 charge kinds are `ORDER_DISCOUNT`, `SHIPPING`, `HANDLING`,
+  `INSURANCE`, `SERVICE_CHARGE`, `DUTY_AND_IMPORT_CHARGE` and
+  `REFUNDABLE_DEPOSIT`. Their signs follow the existing valuation rules:
+  discounts are non-positive; other charges are non-negative.
+- Every expected source appears once, every valuation component maps to one
+  expected source, and no duplicate or additional component is accepted.
+  V1 does not aggregate multiple lines/charges into a component, infer a
+  source reference, or accept an external source absent from PurchaseFactsV1.
+  A future need for aggregation or another authoritative source requires a
+  separately versioned profile and schema change.
+
+This means a recomputed valuation digest and unchanged total do not make a
+changed component allocation acceptable: the exact source identity and amount
+must still reconcile to the immutable purchase facts.
+
+AuthorityFactsV1 currency code and minor-unit scale MUST each equal the
+PurchaseFactsV1 transaction currency code and scale, the binding's
+`currency`/`currency_scale`, the valuation currency and the step-up rule
+currency. A separately valid authority digest with a different monetary
+context is incoherent and MUST be refused.
 
 The transaction digest is also copied into the existing
 `BuyerCommitmentValuation`. Its `valuation_digest` must match the exact
