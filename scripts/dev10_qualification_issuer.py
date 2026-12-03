@@ -517,16 +517,6 @@ def main():
             token, args.pr, base, head, conclusion, reason, receipt)
         print("Published qualification check " + str(check["id"]) + ": " + conclusion)
         return 0 if conclusion == "success" else 1
-        check = api(token, PREFIX + "/check-runs", "POST",
-                    {"name": CONTEXT, "head_sha": head, "status": "completed",
-                     "conclusion": conclusion, "external_id": external_id,
-                     "output": {"title": reason, "summary": summary}})
-        require(check["app"]["id"] == APP_ID and check["head_sha"] == head and
-                check["name"] == CONTEXT and check["conclusion"] == conclusion and
-                check["external_id"] == external_id,
-                "published check identity mismatch")
-        print("Published check " + str(check["id"]) + ": " + conclusion)
-        return 0 if conclusion == "success" else 1
     finally:
         api(token, "/installation/token", "DELETE")
 
