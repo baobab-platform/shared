@@ -294,7 +294,7 @@ class TerminalEvidenceTests(unittest.TestCase):
         self.assertFalse(issuer.run_bound(
             fork, 501, "a" * 40, "b" * 40, "feature", ".github/workflows/ci.yml"))
         self.assertFalse(issuer.run_bound(
-            run, 501, "a" * 40, "b" * 40, ".github/workflows/other.yml"))
+            run, 501, "a" * 40, "b" * 40, "feature", ".github/workflows/other.yml"))
 
     def test_jobs_for_selects_by_pr_association_not_top_level_sha(self):
         from unittest.mock import patch
@@ -494,7 +494,7 @@ class CheckPublicationTests(unittest.TestCase):
         with patch.object(issuer, "api", side_effect=fake_api):
             issuer.upsert_qualification_check(
                 "token", 501, base, source_head, check_sha, "action_required", "blocked", {"decision": "BLOCKED"})
-        self.assertEqual(calls[1][0], "/check-runs/77")
+        self.assertEqual(calls[1][0], issuer.PREFIX + "/check-runs/77")
         self.assertEqual(calls[1][1], "PATCH")
         self.assertEqual(calls[1][2]["external_id"], updated["external_id"])
 
