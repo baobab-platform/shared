@@ -81,17 +81,24 @@ class AcceptedV23Governance(unittest.TestCase):
 
         manifest = json.loads((ROOT / "docs/assessments/adr-shared-source-traceability-2026-11-10.json").read_text())
         self.assertEqual(list(range(1, 46)), [row["number"] for row in manifest["decisions"]])
+        shared_adr_id = r"(ADR-SHARED-\d{3})\b"
+        adr_paths = list((ROOT / "docs/adr").glob("ADR-*.md"))
         documents = {
             match.group(1): path
-            for path in (ROOT / "docs/adr").glob("ADR-*.md")
-            if (match := re.match(r"^(ADR-(?:SHARED-)?\d{3,4})(?:\b|[- ])", path.name))
+            for path in adr_paths
+            if (match := re.match(shared_adr_id, path.name))
         }
+        self.assertEqual(len(documents), len(adr_paths), "Each ADR file must have a unique Shared identifier")
         expected = {row["id"] for row in manifest["decisions"]}
-        self.assertEqual(expected, set(documents), "ADR folder and source audit inventory diverged")
+        # The manifest is a dated 2026-11-10 audit snapshot. Later accepted
+        # ADRs must extend the live catalogue without rewriting that historical
+        # inventory or making this snapshot test reject new decisions.
+        self.assertTrue(expected <= set(documents), "A decision in the dated source audit is missing")
         index = (ROOT / "docs/adr/README.md").read_text()
-        indexed = re.findall(r"^\|\s*\[(ADR-SHARED-\d{3})\b", index, re.MULTILINE)
+        indexed = re.findall(rf"^\|\s*\[{shared_adr_id}", index, re.MULTILINE)
         self.assertEqual(len(indexed), len(set(indexed)), "Duplicate ADR register entries")
-        self.assertEqual(expected, set(indexed), "Every ADR must have exactly one index entry")
+        self.assertTrue(expected <= set(indexed), "A decision in the dated source audit is missing from the live index")
+        self.assertSetEqual(set(indexed), set(documents), "The live register must cover every Shared ADR document")
         for n in range(1, 7):
             self.assertIn(f"historical ADR-{n:04}", index, "Retain accepted legacy ADR references")
         self.assertEqual("2026-11-10", manifest["audit_date"])
