@@ -326,7 +326,8 @@
         },
         "quantity": {
           "type": "string",
-          "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+          "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "maxLength": 32
         },
         "unit_price_minor": {
           "type": "integer",
@@ -375,7 +376,32 @@
           "minLength": 1,
           "maxLength": 200
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "component_kind": {
+                "const": "ORDER_DISCOUNT"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "amount_minor": {
+                "maximum": 0
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "amount_minor": {
+                "minimum": 0
+              }
+            }
+          }
+        }
+      ]
     },
     "PurchaseFactsV1": {
       "type": "object",
@@ -492,7 +518,8 @@
             "$ref": "#/$defs/purchaseCharge"
           }
         }
-      }
+      },
+      "description": "Closed PurchaseFactsV1 transaction digest preimage. All fields are required; no additional, optional or nullable fields are permitted. Lines and charges are set-like and have profile-defined deterministic ordering."
     },
     "AuthorityFactsV1": {
       "type": "object",
@@ -663,7 +690,8 @@
             }
           }
         }
-      }
+      },
+      "description": "Closed AuthorityFactsV1 authority digest preimage. All fields are required; no additional, optional or nullable fields are permitted."
     },
     "AuthenticationFactsV1": {
       "type": "object",
@@ -806,7 +834,8 @@
           "minimum": 0,
           "maximum": 4
         }
-      }
+      },
+      "description": "Closed AuthenticationFactsV1 authentication digest preimage. All fields are required; no additional, optional or nullable fields are permitted."
     }
   }
 }
