@@ -938,9 +938,19 @@ class IssuerWorkflowCustodyTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         workflow = (root / "docs/engineering/templates/dev10-qualification-issuer.yml").read_text()
         self.assertFalse((root / ".github/workflows/dev10-qualification-issuer.yml").exists())
+        self.assertTrue(workflow.startswith("# NON-EXECUTABLE COMMISSIONING TEMPLATE."))
+        self.assertIn("Do not copy or activate it as part of PR #494.", workflow)
         self.assertRegex(workflow, r"(?m)^    environment: dev10-qualification$")
         self.assertIn("DEV10_QUALIFICATION_APP_PRIVATE_KEY: ${{ secrets.DEV10_QUALIFICATION_APP_PRIVATE_KEY }}", workflow)
         self.assertNotIn("environment: ${{", workflow)
+
+    def test_environment_documentation_does_not_claim_workflow_file_isolation(self):
+        root = Path(__file__).resolve().parents[2]
+        document = (root / "docs/engineering/dev10-routing-authority.md").read_text()
+        self.assertIn("does **not** cryptographically bind the secret to one workflow file", document)
+        self.assertIn("absence of same-named repository- and organisation-level secrets", document)
+        self.assertIn("service owner must explicitly accept", document)
+        self.assertNotIn("ensures the secret is not available to other repository workflows", document)
 
 
 if __name__ == "__main__":
