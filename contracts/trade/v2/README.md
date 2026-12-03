@@ -425,6 +425,11 @@ tracking the dependent owner decisions and delivery increments. **Shared is an
 accountable owner** for the canonical purchase-approval operation boundary,
 wire contract, digest profile, versioning, compatibility and security invariants.
 
+At the Platform Owner's direction, **@bjnabs is the interim accountable owner**
+for the Trade, IAM, CP and ZuriBeans integration decisions for this handoff.
+`baobab-engineering/platform-engineering` is the engineering team supporting
+the work. The appointment does not record approval of any integration decision.
+
 No cross-repository owner acceptance for this complete purchase-approval
 handoff is recorded by this Shared proposal. Each integration owner must
 record its decision against the exact Shared schema revision and its exact
@@ -436,10 +441,10 @@ decisions on the other owners' behalf.
 | --- | --- |
 | **Platform Owner — @sknabusiu** | Platform architecture decision within Shared's authority; sequencing and tracking of the dependent owner decisions and increments |
 | **Shared — contract authority** | Operation boundary, digest profile, wire schema, closed field sets, versioning, compatibility, security invariants and golden vectors |
-| Trade | Authoritative PurchaseApproval lifecycle, source reconstruction, policy and valuation rechecks, scoped idempotency, unique proof fence and one-transaction PostgreSQL outcome |
-| IAM | Operation-specific A3 challenge/proof handoff, producer identity, 32-byte nonce/90-second challenge, 30-second proof, exact session/operation/attempt binding, one-use proof reference and revocation |
-| CP | Current canonical Principal, Tenant, buyer Organisation/membership, seller LegalEntity/binding, Market and decision-reference resolution |
-| ZuriBeans | Confidential BFF session binding, actor-intent forwarding, no browser-supplied authority/proof and no sensitive evidence leakage |
+| **Trade — @bjnabs (interim)** | Authoritative PurchaseApproval lifecycle, source reconstruction, policy and valuation rechecks, scoped idempotency, unique proof fence and one-transaction PostgreSQL outcome |
+| **IAM — @bjnabs (interim)** | Operation-specific A3 challenge/proof handoff, producer identity, 32-byte nonce/90-second challenge, 30-second proof, exact session/operation/attempt binding, one-use proof reference and revocation |
+| **CP — @bjnabs (interim)** | Current canonical Principal, Tenant, buyer Organisation/membership, seller LegalEntity/binding, Market and decision-reference resolution |
+| **ZuriBeans — @bjnabs (interim)** | Confidential BFF session binding, actor-intent forwarding, no browser-supplied authority/proof and no sensitive evidence leakage |
 
 The source snapshots inspected for this review are **reference snapshots, not
 approved pins or connected qualification**:
