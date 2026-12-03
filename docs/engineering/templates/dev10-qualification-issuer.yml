@@ -1,0 +1,59 @@
+name: DEV-10 protected qualification issuer
+run-name: DEV-10 qualification PR ${{ inputs.pr || github.event.workflow_run.pull_requests[0].number || 'unknown' }} base ${{ inputs.base || 'resolved-from-api' }} head ${{ inputs.head || github.event.workflow_run.pull_requests[0].head.sha || 'unknown' }}
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Exact pull request number
+        type: string
+        required: true
+      base:
+        description: Exact current main SHA
+        type: string
+        required: true
+      head:
+        description: Exact PR head SHA
+        type: string
+        required: true
+  workflow_run:
+    workflows:
+      - Foundation Repository Gates
+      - CI
+      - DEV-10 environment and private consumer
+      - Experience Foundations
+    types: [completed]
+  schedule:
+    - cron: "17 * * * *"
+permissions:
+  contents: read
+concurrency:
+  group: dev10-qualification-issuer
+  cancel-in-progress: false
+jobs:
+  issue:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || (github.event_name == 'workflow_run' && github.event.workflow_run.pull_requests[0].number != null))
+    name: Protected issuer execution
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    environment: dev10-qualification
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify approval, evaluate exact PR and issue check
+        env:
+          PR_NUMBER: ${{ inputs.pr || github.event.workflow_run.pull_requests[0].number }}
+          BASE_SHA: ${{ inputs.base }}
+          HEAD_SHA: ${{ inputs.head || github.event.workflow_run.pull_requests[0].head.sha }}
+          DEV10_QUALIFICATION_APP_ID: ${{ vars.DEV10_QUALIFICATION_APP_ID }}
+          DEV10_QUALIFICATION_INSTALLATION_ID: ${{ vars.DEV10_QUALIFICATION_INSTALLATION_ID }}
+          DEV10_QUALIFICATION_AUTHORITY: ${{ vars.DEV10_QUALIFICATION_AUTHORITY }}
+          DEV10_QUALIFICATION_APP_PRIVATE_KEY: ${{ secrets.DEV10_QUALIFICATION_APP_PRIVATE_KEY }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "schedule" ]]; then
+            python3 -B scripts/dev10_qualification_issuer.py --sweep
+          else
+            python3 -B scripts/dev10_qualification_issuer.py --pr "$PR_NUMBER" --base "$BASE_SHA" --head "$HEAD_SHA"
+          fi
