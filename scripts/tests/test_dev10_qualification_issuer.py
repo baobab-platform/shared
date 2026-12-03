@@ -14,7 +14,7 @@ class ProviderOutageTests(unittest.TestCase):
         self.root = Path(__file__).resolve().parents[2]
         self.action_sha, self.provider_ref = issuer.provider_checkout_contract(self.root)
         self.job = {
-            "id": 144006327941,
+            "id": 144006327941, "check_run_id": 144006327941,
             "conclusion": "failure",
             "steps": [
                 {"name": "Run actions/checkout@" + self.action_sha, "conclusion": "success"},
