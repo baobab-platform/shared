@@ -360,6 +360,7 @@ permits neither implicit aggregation nor unbound external components:
   `discount_minor`; and `TAX` with `source_reference = line_id + ":tax"`
   and the exact `tax_minor`. Quantity multiplication uses exact decimal
   arithmetic and must resolve to an integer minor-unit amount.
+- The sum of all reconciled valuation component amounts must equal `buyer_commitment_amount_minor`; a self-consistent valuation digest cannot override a component-total mismatch.
 - Each PurchaseFactsV1 charge produces exactly one valuation component with
   the same `component_kind`, `source_reference` and `amount_minor`.
   The V1 charge kinds are `ORDER_DISCOUNT`, `SHIPPING`, `HANDLING`,
