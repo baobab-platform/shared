@@ -1,0 +1,45 @@
+name: DEV-10 protected qualification issuer
+run-name: DEV-10 qualification PR ${{ inputs.pr }} base ${{ inputs.base }} head ${{ inputs.head }}
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Exact pull request number
+        type: string
+        required: true
+      base:
+        description: Exact current main SHA
+        type: string
+        required: true
+      head:
+        description: Exact PR head SHA
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: dev10-issuer-${{ inputs.pr }}
+  cancel-in-progress: false
+jobs:
+  issue:
+    if: github.ref == 'refs/heads/main'
+    name: Protected issuer execution
+    environment: dev10-qualification
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify approval, evaluate exact PR and issue check
+        env:
+          PR_NUMBER: ${{ inputs.pr }}
+          BASE_SHA: ${{ inputs.base }}
+          HEAD_SHA: ${{ inputs.head }}
+          DEV10_QUALIFICATION_APP_ID: ${{ vars.DEV10_QUALIFICATION_APP_ID }}
+          DEV10_QUALIFICATION_INSTALLATION_ID: ${{ vars.DEV10_QUALIFICATION_INSTALLATION_ID }}
+          DEV10_QUALIFICATION_AUTHORITY: ${{ vars.DEV10_QUALIFICATION_AUTHORITY }}
+          DEV10_QUALIFICATION_APP_PRIVATE_KEY: ${{ secrets.DEV10_QUALIFICATION_APP_PRIVATE_KEY }}
+        run: python3 -B scripts/dev10_qualification_issuer.py --pr "$PR_NUMBER" --base "$BASE_SHA" --head "$HEAD_SHA"
