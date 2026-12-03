@@ -158,6 +158,23 @@ class SessionRiskObservationShape(unittest.TestCase):
             with self.subTest(patch=patch):
                 self.assertFalse(validator.is_valid(self.observation | patch))
 
+    def test_original_references_match_the_full_iam_token(self):
+        validator = self.validator("Observation")
+        for field in ("risk_reference", "recovery_reference"):
+            for value in ("ref_a0_-a0_-", "ref_" + "a" * 128):
+                with self.subTest(field=field, value=value):
+                    self.assertTrue(validator.is_valid(self.observation | {field: value}))
+            for value in (
+                "ref_abcdefgh\n",
+                "ref_abcdefgh\r\n",
+                "ref_abcdefgh\u2028",
+                "ref_ABCDEFGH",
+                "ref_abcdefg",
+                "ref_" + "a" * 129,
+            ):
+                with self.subTest(field=field, value=value):
+                    self.assertFalse(validator.is_valid(self.observation | {field: value}))
+
     def matches_synthetic_exchange(self, response, started_at, received_at):
         # Wire semantics only. This test model assumes an authenticated channel
         # and never evaluates producer trust, nonce consumption or source custody.

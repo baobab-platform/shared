@@ -6,7 +6,10 @@
   "$defs": {
     "OriginalReference": {
       "type": "string",
-      "pattern": "^ref_[a-z0-9_-]{8,128}$"
+      "minLength": 12,
+      "maxLength": 132,
+      "pattern": "^ref_",
+      "not": { "pattern": "[^a-z0-9_-]" }
     },
     "ObserveRequest": {
       "description": "The authenticated BFF supplies a fresh nonce for each exact issuer, subject, session and operation lookup.",
