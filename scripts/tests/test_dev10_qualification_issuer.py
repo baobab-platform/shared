@@ -936,3 +936,12 @@ class DecisionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class IssuerWorkflowCustodyTests(unittest.TestCase):
+    def test_issuer_job_uses_protected_environment_for_app_private_key(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/dev10-qualification-issuer.yml").read_text()
+        self.assertRegex(workflow, r"(?m)^    environment: dev10-qualification$")
+        self.assertRegex(workflow, r"(?m)^          DEV10_QUALIFICATION_APP_PRIVATE_KEY: \$\{\{ secrets\\.DEV10_QUALIFICATION_APP_PRIVATE_KEY \\}\}$")
+        self.assertNotRegex(workflow, r"(?m)^    environment: \\{\\{")
