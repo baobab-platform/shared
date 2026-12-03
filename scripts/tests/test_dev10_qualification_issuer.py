@@ -548,6 +548,19 @@ class ReleaseApprovalTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.validate(environment=environment)
 
+    def test_approval_review_history_is_paginated_and_bounded(self):
+        from unittest.mock import patch
+        first = [{"id": i} for i in range(1, 101)]
+        second = [{"id": 101}]
+        with patch.object(issuer, "api", side_effect=[first, second]) as api:
+            reviews = issuer.fetch_approval_reviews("token", 490)
+        self.assertEqual(len(reviews), 101)
+        self.assertEqual(api.call_count, 2)
+        with patch.object(issuer, "api", return_value=[{"id": 1}] * 100):
+            with self.assertRaises(ValueError):
+                issuer.fetch_approval_reviews("token", 490)
+
+
     def test_approval_reference_must_be_exact_shared_review(self):
         self.assertEqual(issuer.approval_reference(
             "https://github.com/baobab-platform/shared/pull/490#pullrequestreview-123"),
