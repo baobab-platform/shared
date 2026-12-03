@@ -6,61 +6,284 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
-    "operation", "intended_decision", "attempt_id", "authentication_binding",
-    "approver_principal_id", "initiator_principal_id", "tenant_id",
-    "seller_legal_entity_id", "canonical_organisation_id", "market_id",
-    "approval_id", "approval_revision", "purchase", "amount_minor", "currency",
-    "transaction_digest", "step_up_rule", "authority_digest"
+    "operation",
+    "intended_decision",
+    "digest_profile",
+    "attempt_id",
+    "idempotency_key",
+    "challenge",
+    "proof",
+    "authentication_binding",
+    "approver_principal_id",
+    "initiator_principal_id",
+    "approver_role_revision",
+    "tenant_id",
+    "seller_legal_entity_id",
+    "canonical_organisation_id",
+    "buyer_organisation_id",
+    "buyer_membership_id",
+    "membership_revision",
+    "seller_binding_reference",
+    "cp_context_id",
+    "capability_decision_reference",
+    "market_id",
+    "approval_id",
+    "approval_revision",
+    "approval_policy_revision",
+    "purchase",
+    "amount_minor",
+    "currency",
+    "currency_scale",
+    "valuation_id",
+    "valuation_digest",
+    "transaction_digest",
+    "step_up_rule",
+    "authority_digest"
   ],
   "properties": {
-    "operation": { "const": "trade.purchase-approval.decide" },
-    "intended_decision": { "const": "APPROVED" },
-    "attempt_id": { "$ref": "#/$defs/uuid", "description": "Server-minted unique attempt. Retries of this attempt retain the same identifier and binding." },
-    "authentication_binding": {
-      "$ref": "buyer-execution-context.schema.json#/$defs/transactionDigest",
-      "description": "IAM-issued confidential binding over the verified issuer, subject, provider session and confidential BFF session. A caller-supplied digest is not evidence."
+    "operation": {
+      "const": "trade.purchase-approval.decide"
     },
-    "approver_principal_id": { "$ref": "#/$defs/uuid" },
-    "initiator_principal_id": { "$ref": "#/$defs/uuid" },
-    "tenant_id": { "$ref": "../../control-plane/v1/domain.schema.json#/$defs/tenantId" },
-    "seller_legal_entity_id": { "$ref": "../../control-plane/v1/domain.schema.json#/$defs/canonicalLegalEntityId" },
-    "canonical_organisation_id": { "$ref": "../../organisation/v2/domain.schema.json#/$defs/organisationId" },
-    "market_id": { "$ref": "../../control-plane/v1/domain.schema.json#/$defs/resourceId" },
-    "approval_id": { "$ref": "#/$defs/resourceIdentifier", "description": "Trade PurchaseApproval identifier in PENDING state at challenge creation and execution." },
-    "approval_revision": { "$ref": "#/$defs/revision", "description": "The Trade-owned approval row revision, distinct from the version of the underlying purchase." },
+    "intended_decision": {
+      "const": "APPROVED"
+    },
+    "digest_profile": {
+      "const": "BAOBAB_TRADE_PURCHASE_APPROVAL_V1",
+      "description": "Versioned, domain-separated digest profile defined in contracts/trade/v2/README.md."
+    },
+    "attempt_id": {
+      "$ref": "#/$defs/uuid",
+      "description": "Trade-minted identity for one challenge/proof attempt. It is immutable and cannot be reused with changed facts."
+    },
+    "idempotency_key": {
+      "$ref": "#/$defs/uuid",
+      "description": "Trade-minted retry key scoped to tenant, seller, approval and operation. Same key and same binding returns the original outcome; same key with different binding is refused."
+    },
+    "challenge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "nonce_digest",
+        "issued_at",
+        "expires_at"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/opaqueReference",
+          "description": "IAM-minted one-use challenge identity; not a credential."
+        },
+        "nonce_digest": {
+          "$ref": "#/$defs/digest",
+          "description": "SHA-256 of the 32-byte CSPRNG nonce. The raw nonce is never persisted in this binding."
+        },
+        "issued_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Must be no later than issued_at + 90 seconds and no later than current IAM/session evidence expiry."
+        }
+      },
+      "description": "IAM-owned challenge metadata bound to this attempt, operation, purchase/authority digests and current provider/BFF sessions. The nonce is consumed once."
+    },
+    "proof": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "authenticated_at",
+        "expires_at"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/opaqueReference",
+          "description": "IAM-owned, one-use proof reference. It is not a bearer token and is resolvable only through the authenticated server-to-server handoff."
+        },
+        "authenticated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Must be no later than authenticated_at + 30 seconds and no later than current IAM evidence, provider-session or BFF-session expiry."
+        }
+      },
+      "description": "Proof identity and lifetime returned by the IAM operation-specific handoff after successful challenge verification."
+    },
+    "authentication_binding": {
+      "$ref": "#/$defs/digest",
+      "description": "Domain-separated digest over IAM issuer, subject, provider session binding, confidential BFF session binding, operation, attempt/idempotency identities, challenge identity/nonce digest/lifetime, one-use proof identity/lifetime, transaction_digest and authority_digest. The raw session IDs and proof never appear here."
+    },
+    "approver_principal_id": {
+      "$ref": "#/$defs/uuid"
+    },
+    "initiator_principal_id": {
+      "$ref": "#/$defs/uuid"
+    },
+    "approver_role_revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "tenant_id": {
+      "$ref": "../../control-plane/v1/domain.schema.json#/$defs/tenantId"
+    },
+    "seller_legal_entity_id": {
+      "$ref": "../../control-plane/v1/domain.schema.json#/$defs/canonicalLegalEntityId"
+    },
+    "canonical_organisation_id": {
+      "$ref": "../../organisation/v2/domain.schema.json#/$defs/organisationId"
+    },
+    "buyer_organisation_id": {
+      "$ref": "../../buyer-organisation/v1/domain.schema.json#/$defs/buyerOrganisationId"
+    },
+    "buyer_membership_id": {
+      "$ref": "../../buyer-organisation/v1/domain.schema.json#/$defs/buyerMembershipId"
+    },
+    "membership_revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "seller_binding_reference": {
+      "$ref": "seller-operating-binding.schema.json#/$defs/bindingReference"
+    },
+    "cp_context_id": {
+      "$ref": "#/$defs/uuid"
+    },
+    "capability_decision_reference": {
+      "$ref": "buyer-execution-context.schema.json#/$defs/evidenceReference"
+    },
+    "market_id": {
+      "$ref": "../../control-plane/v1/domain.schema.json#/$defs/resourceId"
+    },
+    "approval_id": {
+      "$ref": "#/$defs/resourceIdentifier",
+      "description": "Trade PurchaseApproval identifier in PENDING state at challenge creation and execution."
+    },
+    "approval_revision": {
+      "$ref": "#/$defs/revision",
+      "description": "Trade-owned approval row revision, distinct from the underlying purchase version."
+    },
+    "approval_policy_revision": {
+      "$ref": "#/$defs/resourceIdentifier",
+      "description": "Exact Trade policy revision that selected the approval requirement."
+    },
     "purchase": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["kind", "id", "version"],
+      "required": [
+        "kind",
+        "id",
+        "version"
+      ],
       "properties": {
-        "kind": { "enum": ["CART", "QUOTATION"] },
-        "id": { "$ref": "#/$defs/resourceIdentifier" },
-        "version": { "$ref": "#/$defs/revision" }
+        "kind": {
+          "enum": [
+            "CART",
+            "QUOTATION"
+          ]
+        },
+        "id": {
+          "$ref": "#/$defs/resourceIdentifier"
+        },
+        "version": {
+          "$ref": "#/$defs/revision"
+        }
       }
     },
-    "amount_minor": { "$ref": "#/$defs/minorUnits" },
-    "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
-    "transaction_digest": { "$ref": "buyer-execution-context.schema.json#/$defs/transactionDigest" },
+    "amount_minor": {
+      "$ref": "#/$defs/positiveMinorUnits",
+      "description": "Must equal the complete buyer_commitment_amount_minor of the bound BuyerCommitmentValuation; not a subtotal or tender amount."
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "currency_scale": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4,
+      "description": "Authoritative minor-unit scale for currency; included in transaction_digest and checked against the governed currency metadata."
+    },
+    "valuation_id": {
+      "$ref": "#/$defs/uuid"
+    },
+    "valuation_digest": {
+      "$ref": "buyer-commitment-valuation.schema.json#/$defs/valuationDigest",
+      "description": "Exact valuation digest for the same purchase id/version, currency, transaction_digest and amount_minor."
+    },
+    "transaction_digest": {
+      "$ref": "#/$defs/digest",
+      "description": "BAOBAB_TRADE_PURCHASE_APPROVAL_V1 digest of the immutable purchase facts, including ordered lines, quantities, prices, discounts, tax, freight, duties, handling, insurance, commercial terms, currency/scale, seller, buyer, Market and exact purchase/approval versions."
+    },
     "step_up_rule": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["policy_revision", "threshold_minor", "comparison"],
+      "required": [
+        "policy_revision",
+        "threshold_minor",
+        "currency",
+        "comparison"
+      ],
       "properties": {
-        "policy_revision": { "$ref": "#/$defs/resourceIdentifier" },
-        "threshold_minor": { "$ref": "#/$defs/minorUnits" },
-        "comparison": { "enum": ["ABOVE", "AT_OR_ABOVE"] }
+        "policy_revision": {
+          "$ref": "#/$defs/resourceIdentifier"
+        },
+        "threshold_minor": {
+          "$ref": "#/$defs/positiveMinorUnits"
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        },
+        "comparison": {
+          "enum": [
+            "ABOVE",
+            "AT_OR_ABOVE"
+          ]
+        }
       },
-      "description": "Applicable governed A3 step-up rule in the transaction currency. An approver's independent spending ceiling is a distinct business constraint."
+      "description": "Applicable governed A3 step-up rule. Its currency must equal the transaction currency. The approver's independent spending ceiling remains a distinct business constraint."
     },
     "authority_digest": {
-      "$ref": "buyer-execution-context.schema.json#/$defs/transactionDigest",
-      "description": "Binding to current security and commercial authority state, including applicable policy and membership revisions. Independently refreshed decision IDs and observation times are excluded from state equality."
+      "$ref": "#/$defs/digest",
+      "description": "BAOBAB_TRADE_PURCHASE_APPROVAL_V1 digest of current Principal, tenant, buyer Organisation/membership revision, seller LegalEntity/binding revision, Market, CP context/decision, approver role revision, Trade approval policy revision and step-up rule."
     }
   },
   "$defs": {
-    "uuid": { "type": "string", "format": "uuid" },
-    "resourceIdentifier": { "type": "string", "minLength": 1, "maxLength": 128 },
-    "revision": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
-    "minorUnits": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+    "uuid": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "resourceIdentifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "opaqueReference": {
+      "type": "string",
+      "minLength": 12,
+      "maxLength": 160,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "positiveMinorUnits": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    }
   }
 }
