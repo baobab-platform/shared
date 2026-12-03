@@ -42,8 +42,8 @@ class ReleaseApprovalTests(unittest.TestCase):
         self.reviews = [{
             "id": 123, "state": "APPROVED", "commit_id": self.commit,
             "user": {"id": 12345, "login": "release-approver"},
-            "body": ("RES-02-EVALUATOR-APPROVAL\n"
-                     "evaluator_commit: " + self.commit + "\n"
+            "body": ("RES-02-EVALUATOR-APPROVAL" + chr(10) +
+                     "evaluator_commit: " + self.commit + chr(10) +
                      "policy_sha256: " + self.policy_digest),
             "submitted_at": "2026-12-03T05:00:00Z"
         }]
