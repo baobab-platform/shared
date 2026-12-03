@@ -80,6 +80,74 @@ class ProviderOutageTests(unittest.TestCase):
             self.assertIsNone(issuer.source_acquisition_blocked("token", self.root, self.job))
 
 
+class TokenLifecycleTests(unittest.TestCase):
+    def setUp(self):
+        self.installation = {
+            "app_id": issuer.APP_ID,
+            "account": {"login": "baobab-platform"},
+            "repository_selection": "selected",
+            "suspended_at": None,
+            "permissions": {
+                "actions": "read", "checks": "write", "statuses": "write",
+                "contents": "read", "metadata": "read", "pull_requests": "read"
+            }
+        }
+        self.token_permissions = {
+            "actions": "read", "checks": "write", "contents": "read",
+            "metadata": "read", "pull_requests": "read"
+        }
+
+    def run_auth(self, token_response, repository_response=None):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        responses = [
+            {"id": issuer.APP_ID, "slug": "baobab-qualification"},
+            self.installation,
+            token_response
+        ]
+        if repository_response is not None:
+            responses.append(repository_response)
+        calls = []
+        def fake_api(token, path, method="GET", payload=None):
+            calls.append((path, method))
+            if path == "/installation/token" and method == "DELETE":
+                return None
+            return responses.pop(0)
+        with patch.object(issuer, "api", side_effect=fake_api), \\
+             patch.object(issuer.subprocess, "run",
+                          return_value=SimpleNamespace(stdout=b"signature")):
+            result = None
+            error = None
+            try:
+                result = issuer.authenticate("test-private-key")
+            except ValueError as caught:
+                error = caught
+        return result, error, calls
+
+    def test_permission_failure_revokes_created_token(self):
+        result, error, calls = self.run_auth(
+            {"token": "short-lived-token", "permissions": {"checks": "read"}})
+        self.assertIsNone(result)
+        self.assertIsInstance(error, ValueError)
+        self.assertEqual(calls[-1], ("/installation/token", "DELETE"))
+
+    def test_repository_scope_failure_revokes_created_token(self):
+        result, error, calls = self.run_auth(
+            {"token": "short-lived-token", "permissions": self.token_permissions},
+            {"total_count": 2, "repositories": [{"id": issuer.REPO_ID}, {"id": 99}]})
+        self.assertIsNone(result)
+        self.assertIsInstance(error, ValueError)
+        self.assertEqual(calls[-1], ("/installation/token", "DELETE"))
+
+    def test_successful_authentication_returns_scoped_token_without_early_revoke(self):
+        result, error, calls = self.run_auth(
+            {"token": "short-lived-token", "permissions": self.token_permissions},
+            {"total_count": 1, "repositories": [{"id": issuer.REPO_ID}]})
+        self.assertEqual(result, "short-lived-token")
+        self.assertIsNone(error)
+        self.assertNotIn(("/installation/token", "DELETE"), calls)
+
+
 class TerminalEvidenceTests(unittest.TestCase):
     def test_jobs_for_rejects_nonterminal_workflow_conclusion(self):
         from unittest.mock import patch
