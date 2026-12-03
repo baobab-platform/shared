@@ -461,6 +461,49 @@ def publish_blocked(token, pr_number, base, head, authority_raw, error):
     print("Published BLOCKED check " + str(check["id"]))
 
 
+def sweep_open_prs(token, root, authority_raw):
+    """Revoke prior successful receipts when the independent authority is no longer valid."""
+    try:
+        record = read_authority(root, authority_raw, dt.datetime.now(dt.timezone.utc))
+        verify_release_approval(token, record, root)
+        return 0
+    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError,
+            urllib.error.URLError) as error:
+        failure = error
+
+    blocked = 0
+    for page in range(1, 11):
+        pulls = api(token, PREFIX + "/pulls?state=open&per_page=100&page=" + str(page))
+        for pr in pulls:
+            if (pr.get("base", {}).get("ref") != "main" or
+                    pr.get("base", {}).get("repo", {}).get("id") != REPO_ID or
+                    pr.get("head", {}).get("repo", {}).get("id") != REPO_ID):
+                continue
+            head = pr.get("head", {}).get("sha")
+            if not isinstance(head, str) or not re.fullmatch(r"[0-9a-f]{40}", head):
+                continue
+            query = urllib.parse.urlencode({
+                "check_name": CONTEXT, "app_id": APP_ID, "per_page": 100
+            })
+            checks = api(token, PREFIX + "/commits/" + head + "/check-runs?" + query)
+            if not any(item.get("name") == CONTEXT and
+                       item.get("app", {}).get("id") == APP_ID and
+                       item.get("head_sha") == head for item in checks["check_runs"]):
+                continue
+            try:
+                publish_blocked(token, pr["number"], pr["base"]["sha"], head,
+                                authority_raw, failure)
+                blocked += 1
+            except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError,
+                    urllib.error.URLError):
+                # A concurrent close, force-push or base update is re-evaluated
+                # by the next exact workflow_run event; do not use stale refs.
+                continue
+        if len(pulls) < 100:
+            return 1 if blocked else 0
+    raise ValueError("open PR sweep exceeded the bounded 1000-PR safety limit")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pr", required=True, type=int)
