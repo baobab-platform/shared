@@ -884,7 +884,7 @@ def publish_blocked(token, pr_number, base, head, authority_raw, error):
         # Check placement is best-effort; the result remains BLOCKED on a known PR SHA.
         pass
     merge_sha = pr.get("merge_commit_sha")
-    for candidate in (merge_sha, head):
+    for candidate in (head, merge_sha):
         if (isinstance(candidate, str) and
                 re.fullmatch(r"[0-9a-f]{40}", candidate) and candidate not in candidates):
             candidates.append(candidate)
@@ -915,7 +915,7 @@ def issue_for_pr(token, root, pr_number, base, head, authority_raw, record, appr
                         ValueError("PR base is not the current protected main SHA"))
         return
     try:
-        pr = bound_pr(token, pr_number, base, head)
+        bound_pr(token, pr_number, base, head)
         conclusion, reason, route, evidence = evaluate(
             token, root, pr_number, base, head)
     except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError,
