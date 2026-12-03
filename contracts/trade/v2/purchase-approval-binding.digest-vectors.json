@@ -135,7 +135,7 @@
     {
       "name": "same-key-different-binding",
       "existing": {"approval_id": "b2bapr_synthetic01", "approval_revision": 7, "state": "APPROVED", "attempt_id": "0b6f2c1e-6d0a-4f43-9c1a-2f1d6b1e9a40", "idempotency_key": "019a0915-a8c0-7000-8000-000000000004", "proof_id": "proof_synthetic_01", "binding_digest": "sha256:a919028741851b6e3f3d30494a63f1dfb7686d6ffea66e4a096c2e255dec90bc"},
-      "incoming": {"approval_id": "b2bapr_synthetic01", "approval_revision": 7, "attempt_id": "0b6f2c1e-6d0a-4f43-9c1a-2f1d6b1e9a40", "idempotency_key": "019a0915-a8c0-7000-8000-000000000004", "proof_id": "proof_synthetic_01", "binding_digest": "sha256:" + "0" * 64},
+      "incoming": {"approval_id": "b2bapr_synthetic01", "approval_revision": 7, "attempt_id": "0b6f2c1e-6d0a-4f43-9c1a-2f1d6b1e9a40", "idempotency_key": "019a0915-a8c0-7000-8000-000000000004", "proof_id": "proof_synthetic_01", "binding_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"},
       "expected": "IDEMPOTENCY_CONFLICT"
     },
     {
