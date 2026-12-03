@@ -111,6 +111,9 @@ class ReleaseApprovalTests(unittest.TestCase):
             self.validate(environment=environment)
 
     def test_approval_reference_must_be_exact_shared_review(self):
+        self.assertEqual(issuer.approval_reference(
+            "https://github.com/baobab-platform/shared/pull/490#pullrequestreview-123"),
+            (490, 123))
         for value in ("https://github.com/baobab-platform/shared/pull/490",
                       "https://github.com/other/repo/pull/490#pullrequestreview-123"):
             with self.assertRaises(ValueError):
