@@ -189,6 +189,19 @@ class CandidateAggregateTests(unittest.TestCase):
             "success", "success", "success", "skipped"))
 
 
+class WorkflowDispatchTests(unittest.TestCase):
+    def test_workflow_run_passes_associated_pr_source_head(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github" / "workflows" /
+                    "dev10-qualification-issuer.yml").read_text()
+        self.assertIn(
+            "HEAD_SHA: ${{ inputs.head || github.event.workflow_run.pull_requests[0].head.sha }}",
+            workflow)
+        self.assertNotIn(
+            "HEAD_SHA: ${{ inputs.head || github.event.workflow_run.head_sha }}",
+            workflow)
+
+
 class TerminalEvidenceTests(unittest.TestCase):
     def make_run(self, conclusion="success", created="2026-12-03T05:00:00Z", attempt=1):
         source_head, run_head, base = "b" * 40, "c" * 40, "a" * 40
