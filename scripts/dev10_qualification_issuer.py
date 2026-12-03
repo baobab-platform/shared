@@ -728,27 +728,30 @@ def evaluate(token, root, number, base, head):
     return conclusion, reason, route, evidence
 
 
-def upsert_qualification_check(token, pr_number, base, head, conclusion, reason, receipt):
-    """Maintain one issuer check per exact PR base/head instead of accumulating duplicates."""
-    external_id = "res02:" + str(pr_number) + ":" + base + ":" + head
+def upsert_qualification_check(token, pr_number, base, source_head, check_sha,
+                                conclusion, reason, receipt):
+    """Maintain one issuer check on the exact commit tested by the required workflows."""
+    external_id = ("res02:" + str(pr_number) + ":" + base + ":" +
+                   source_head + ":" + check_sha)
+    receipt = dict(receipt, check_sha=check_sha)
     summary = "Qualification receipt:\n" + json.dumps(receipt, sort_keys=True, indent=2)
     query = urllib.parse.urlencode({
         "check_name": CONTEXT, "app_id": APP_ID, "per_page": 100
     })
-    existing = api(token, PREFIX + "/commits/" + head + "/check-runs?" + query)
+    existing = api(token, PREFIX + "/commits/" + check_sha + "/check-runs?" + query)
     require(existing["total_count"] <= 100, "ambiguous existing qualification check history")
     matches = [item for item in existing["check_runs"]
                if item.get("name") == CONTEXT and item.get("app", {}).get("id") == APP_ID and
-               item.get("head_sha") == head]
-    require(len(matches) <= 1, "duplicate issuer checks exist for this PR head")
-    payload = {"name": CONTEXT, "head_sha": head, "status": "completed",
+               item.get("head_sha") == check_sha]
+    require(len(matches) <= 1, "duplicate issuer checks exist for this tested commit")
+    payload = {"name": CONTEXT, "head_sha": check_sha, "status": "completed",
                "conclusion": conclusion, "external_id": external_id,
                "output": {"title": reason, "summary": summary}}
     if matches:
         check = api(token, PREFIX + "/check-runs/" + str(matches[0]["id"]), "PATCH", payload)
     else:
         check = api(token, PREFIX + "/check-runs", "POST", payload)
-    require(check["app"]["id"] == APP_ID and check["head_sha"] == head and
+    require(check["app"]["id"] == APP_ID and check["head_sha"] == check_sha and
             check["name"] == CONTEXT and check["conclusion"] == conclusion and
             check["external_id"] == external_id,
             "qualification check identity mismatch")
@@ -756,8 +759,8 @@ def upsert_qualification_check(token, pr_number, base, head, conclusion, reason,
 
 
 def publish_blocked(token, pr_number, base, head, authority_raw, error):
-    """Publish a non-passing result when protected authority or evidence is unavailable."""
-    bound_open_pr(token, pr_number, base, head)
+    """Publish BLOCKED and replace any prior exact-PR result on source or test-merge SHA."""
+    pr = bound_open_pr(token, pr_number, base, head)
     authority_digest = hashlib.sha256(authority_raw.encode()).hexdigest()
     reason = "BLOCKED: release authority, independent approval or required CI evidence is missing, expired, revoked or unverifiable"
     receipt = {
@@ -767,9 +770,26 @@ def publish_blocked(token, pr_number, base, head, authority_raw, error):
         "check_conclusion": "action_required", "reason": reason,
         "failure_class": type(error).__name__
     }
-    check = upsert_qualification_check(
-        token, pr_number, base, head, "action_required", reason, receipt)
-    print("Published BLOCKED check " + str(check["id"]))
+    candidates = [head]
+    merge_sha = pr.get("merge_commit_sha")
+    if isinstance(merge_sha, str) and re.fullmatch(r"[0-9a-f]{40}", merge_sha) and merge_sha not in candidates:
+        candidates.append(merge_sha)
+    existing_shas = []
+    query = urllib.parse.urlencode({
+        "check_name": CONTEXT, "app_id": APP_ID, "per_page": 100
+    })
+    for candidate in candidates:
+        listing = api(token, PREFIX + "/commits/" + candidate + "/check-runs?" + query)
+        require(listing["total_count"] <= 100, "ambiguous prior qualification check history")
+        if any(item.get("name") == CONTEXT and item.get("app", {}).get("id") == APP_ID and
+               item.get("head_sha") == candidate for item in listing["check_runs"]):
+            existing_shas.append(candidate)
+    targets = existing_shas or [merge_sha if merge_sha in candidates else head]
+    for check_sha in targets:
+        check = upsert_qualification_check(
+            token, pr_number, base, head, check_sha,
+            "action_required", reason, receipt)
+        print("Published BLOCKED check " + str(check["id"]) + " on " + check_sha)
 
 
 def issue_for_pr(token, root, pr_number, base, head, authority_raw, record, approval):
