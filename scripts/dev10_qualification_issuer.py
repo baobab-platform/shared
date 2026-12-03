@@ -366,6 +366,8 @@ def approved_files(root):
 
 def approval_bundle(root):
     """Render the exact digest material required in the independently held authority record."""
+    require(not git(root, "status", "--porcelain", "--untracked-files=no").strip(),
+            "approval bundle requires a clean committed worktree")
     paths = approved_files(root)
     digests = {}
     for name in paths:
