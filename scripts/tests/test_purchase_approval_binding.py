@@ -6,6 +6,7 @@ Those source-pinned integration tests are required before consumer adoption.
 import base64
 import copy
 from datetime import datetime, timedelta
+from decimal import Decimal, InvalidOperation
 import hashlib
 import json
 from pathlib import Path
@@ -138,6 +139,7 @@ def canonical_bytes(document):
 
 
 def normalize_purchase_facts(document):
+    validate_preimage("PurchaseFactsV1", document)
     result = copy.deepcopy(document)
     line_ids = {line["line_id"] for line in result["lines"]}
     if len(line_ids) != len(result["lines"]):
@@ -183,6 +185,7 @@ def transaction_digest(document):
 
 
 def authority_digest(document):
+    validate_preimage("AuthorityFactsV1", document)
     return domain_digest(
         "baobab.trade.purchase-approval.authority.v1",
         document,
@@ -190,6 +193,7 @@ def authority_digest(document):
 
 
 def authentication_binding(document):
+    validate_preimage("AuthenticationFactsV1", document)
     return domain_digest(
         "baobab.trade.purchase-approval.authentication.v1",
         document,
@@ -227,12 +231,47 @@ def valid_proof_window(challenge, proof, checked_at):
     )
 
 
-def coherent(binding, valuation, transaction_input, *, checked_at):
+def valuation_reconciles(valuation, purchase_facts):
+    """Require an exact source-level crosswalk from PurchaseFactsV1 to valuation components.
+
+    Line sources are deterministic: line_id, line_id + ':discount', and
+    line_id + ':tax'. Every other component maps one-to-one to a purchase
+    charge by (component_kind, source_reference). V1 has no unbound external
+    valuation sources or implicit aggregation.
+    """
+    expected = {}
+    try:
+        for line in purchase_facts["lines"]:
+            merchandise = Decimal(line["quantity"]) * line["unit_price_minor"]
+            if merchandise != merchandise.to_integral_value():
+                return False
+            expected[("MERCHANDISE", line["line_id"])] = int(merchandise)
+            expected[("ITEM_DISCOUNT", line["line_id"] + ":discount")] = line["discount_minor"]
+            expected[("TAX", line["line_id"] + ":tax")] = line["tax_minor"]
+        for charge in purchase_facts["charges"]:
+            identity = (charge["component_kind"], charge["source_reference"])
+            if identity in expected:
+                return False
+            expected[identity] = charge["amount_minor"]
+        actual = {}
+        for component in valuation["components"]:
+            identity = (component["component_kind"], component["source_reference"])
+            if identity in actual:
+                return False
+            actual[identity] = component["amount_minor"]
+        return actual == expected
+    except (KeyError, TypeError, InvalidOperation, ValueError):
+        return False
+
+
+def coherent(binding, valuation, transaction_input, *, checked_at, authority_input=None, authentication_input=None):
+    authority = AUTHORITY if authority_input is None else authority_input
+    authentication = AUTHENTICATION if authentication_input is None else authentication_input
     if binding["digest_profile"] != PROFILE:
         return False
-    if binding["approval_id"] != AUTHORITY["approval_id"]:
+    if binding["approval_id"] != authority["approval_id"]:
         return False
-    if binding["approval_revision"] != AUTHORITY["approval_revision"]:
+    if binding["approval_revision"] != authority["approval_revision"]:
         return False
     if binding["authority_digest"] != authority_digest(AUTHORITY):
         return False
@@ -245,11 +284,13 @@ def coherent(binding, valuation, transaction_input, *, checked_at):
         "challenge", "proof", "transaction_digest", "authority_digest",
         "valuation_id", "valuation_digest", "amount_minor", "currency", "currency_scale",
     ):
-        if binding[key] != AUTHENTICATION[key]:
+        if binding[key] != authentication[key]:
             return False
     if binding["purchase"] != transaction_input["purchase"]:
         return False
     if binding["transaction_digest"] != transaction_digest(transaction_input):
+        return False
+    if not valuation_reconciles(valuation, transaction_input):
         return False
     if binding["valuation_digest"] != valuation_digest(valuation):
         return False
@@ -270,7 +311,7 @@ def coherent(binding, valuation, transaction_input, *, checked_at):
         ("market_id", "market_id"),
         ("step_up_rule", "step_up_rule"),
     ):
-        if binding[binding_key] != AUTHORITY[authority_key]:
+        if binding[binding_key] != authority[authority_key]:
             return False
     for binding_key, transaction_key in (
         ("tenant_id", "tenant_id"),
@@ -302,6 +343,12 @@ def coherent(binding, valuation, transaction_input, *, checked_at):
     if binding["currency"] != transaction_input["currency"]["code"]:
         return False
     if binding["currency_scale"] != transaction_input["currency"]["scale"]:
+        return False
+    if authority["currency"]["code"] != transaction_input["currency"]["code"]:
+        return False
+    if authority["currency"]["scale"] != transaction_input["currency"]["scale"]:
+        return False
+    if authority["currency"]["code"] != binding["currency"] or authority["currency"]["scale"] != binding["currency_scale"]:
         return False
     if binding["step_up_rule"]["currency"] != binding["currency"]:
         return False
@@ -345,6 +392,21 @@ for schema_path in CONTRACTS.rglob("*.json"):
 VALIDATOR = Draft202012Validator(
     SCHEMA, registry=REGISTRY, format_checker=FormatChecker()
 )
+PREIMAGE_VALIDATORS = {
+    name: Draft202012Validator(
+        {"$ref": SCHEMA["$id"] + "#/$defs/" + name},
+        registry=REGISTRY,
+        format_checker=FormatChecker(),
+    )
+    for name in ("PurchaseFactsV1", "AuthorityFactsV1", "AuthenticationFactsV1")
+}
+
+def validate_preimage(name, document):
+    errors = sorted(PREIMAGE_VALIDATORS[name].iter_errors(document), key=lambda error: list(error.path))
+    if errors:
+        error = errors[0]
+        location = ".".join(str(part) for part in error.path) or "$"
+        raise ValueError(f"invalid {name} at {location}: {error.message}")
 VALUATION_SCHEMA = load_json(CONTRACTS / "trade/v2/buyer-commitment-valuation.schema.json")
 VALUATION_VALIDATOR = Draft202012Validator(
     VALUATION_SCHEMA, registry=REGISTRY, format_checker=FormatChecker()
@@ -367,9 +429,12 @@ VALUATION = {
     "currency": "ZAR",
     "basis": "FINAL_PRICED",
     "components": [
-        {"component_kind": "MERCHANDISE", "amount_minor": 400000, "determination": "FINAL", "source_reference": "quote_line_merchandise"},
-        {"component_kind": "ITEM_DISCOUNT", "amount_minor": -10000, "determination": "FINAL", "source_reference": "line_001_discount"},
-        {"component_kind": "TAX", "amount_minor": 54000, "determination": "FINAL", "source_reference": "quote_tax"},
+        {"component_kind": "MERCHANDISE", "amount_minor": 200000, "determination": "FINAL", "source_reference": "line_001"},
+        {"component_kind": "ITEM_DISCOUNT", "amount_minor": -10000, "determination": "FINAL", "source_reference": "line_001:discount"},
+        {"component_kind": "TAX", "amount_minor": 18000, "determination": "FINAL", "source_reference": "line_001:tax"},
+        {"component_kind": "MERCHANDISE", "amount_minor": 200000, "determination": "FINAL", "source_reference": "line_002"},
+        {"component_kind": "ITEM_DISCOUNT", "amount_minor": 0, "determination": "FINAL", "source_reference": "line_002:discount"},
+        {"component_kind": "TAX", "amount_minor": 36000, "determination": "FINAL", "source_reference": "line_002:tax"},
         {"component_kind": "SHIPPING", "amount_minor": 15000, "determination": "FINAL", "source_reference": "shipping_001"},
         {"component_kind": "HANDLING", "amount_minor": 5000, "determination": "FINAL", "source_reference": "handling_001"},
         {"component_kind": "INSURANCE", "amount_minor": 2000, "determination": "FINAL", "source_reference": "insurance_001"},
