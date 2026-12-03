@@ -3,6 +3,7 @@ import argparse
 import base64
 import datetime as dt
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -13,6 +14,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 
 import dev10_gate_routing as routing
 
@@ -334,16 +336,99 @@ def checked_job(token, jobs, name, head):
     return job
 
 
-def source_acquisition_blocked(job):
-    # A validator failure is never excused. This recognises only the original
-    # second checkout failing before setup or matrix validation begins.
+def provider_checkout_contract(root):
+    """Read the approved immutable provider checkout contract from protected main."""
+    workflow = (root / ".github" / "workflows" / "dev10-tooling.yml").read_text()
+    pattern = re.compile(
+        r"(?m)^      - uses: actions/checkout@([0-9a-f]{40})[^\\n]*\\n"
+        r"        with:\\n"
+        r"          repository: baobab-platform/baobab-dev\\n"
+        r"          ref: ([0-9a-f]{40})\\n"
+        r"          path: \.dev10-provider\\n"
+        r"          persist-credentials: false(?:\\r?\\n|$)"
+    )
+    matches = list(pattern.finditer(workflow))
+    require(len(matches) == 1, "approved provider checkout contract is missing or ambiguous")
+    return matches[0].group(1), matches[0].group(2)
+
+
+def fetch_job_logs(token, job_id):
+    request = urllib.request.Request(
+        API + PREFIX + "/actions/jobs/" + str(job_id) + "/logs",
+        headers={"Authorization": "Bearer " + token,
+                 "Accept": "application/vnd.github+json",
+                 "X-GitHub-Api-Version": "2022-11-28"})
+    try:
+        with urllib.request.build_opener(NoRedirect()).open(request, timeout=30) as response:
+            data = response.read(8_000_001)
+    except urllib.error.HTTPError as error:
+        require(error.code == 302, "unexpected job-log response")
+        location = error.headers.get("Location")
+        require(isinstance(location, str), "job-log redirect missing location")
+        parsed = urllib.parse.urlparse(location)
+        require(parsed.scheme == "https" and parsed.hostname and
+                (parsed.hostname.endswith(".blob.core.windows.net") or
+                 parsed.hostname == "pipelines.actions.githubusercontent.com"),
+                "job-log redirect host is not trusted")
+        request = urllib.request.Request(location, headers={"Accept": "application/octet-stream"})
+        with urllib.request.build_opener(NoRedirect()).open(request, timeout=30) as response:
+            data = response.read(8_000_001)
+    require(len(data) <= 8_000_000, "job log too large")
+    if zipfile.is_zipfile(io.BytesIO(data)):
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            texts = []
+            for name in archive.namelist():
+                if name.endswith(".txt"):
+                    texts.append(archive.read(name).decode("utf-8", errors="replace"))
+            require(texts, "job log archive contains no text logs")
+            return "\\n".join(texts)
+    return data.decode("utf-8", errors="replace")
+
+
+def provider_checkout_log_matches(root, job, log):
+    try:
+        action_sha, provider_ref = provider_checkout_contract(root)
+    except (OSError, ValueError):
+        return False
     steps = job.get("steps", [])
-    checkouts = [s for s in steps if s["name"].startswith("Run actions/checkout@")]
-    validators = [s for s in steps if "scripts/check_dev10_matrix.py" in s["name"]]
-    return (job["conclusion"] == "failure" and len(checkouts) == 2 and
-            checkouts[0]["conclusion"] == "success" and
-            checkouts[1]["conclusion"] == "failure" and len(validators) == 1 and
-            validators[0]["conclusion"] == "skipped")
+    checkouts = [step for step in steps
+                 if step.get("name", "").startswith("Run actions/checkout@")]
+    validators = [step for step in steps
+                  if "scripts/check_dev10_matrix.py" in step.get("name", "")]
+    if not (job.get("conclusion") == "failure" and len(checkouts) == 2 and
+            checkouts[0].get("conclusion") == "success" and
+            checkouts[1].get("conclusion") == "failure" and
+            checkouts[1].get("name") == "Run actions/checkout@" + action_sha and
+            len(validators) == 1 and validators[0].get("conclusion") == "skipped"):
+        return False
+    groups = list(re.finditer(r"##\\[group\\]Run actions/checkout@([0-9a-f]{40})", log))
+    if len(groups) != 2 or groups[1].group(1) != action_sha:
+        return False
+    end = log.find("##[group]", groups[1].end())
+    checkout_log = log[groups[1].start():end if end >= 0 else len(log)]
+    expected_fatal = (
+        "fatal: unable to access 'https://github.com/baobab-platform/baobab-dev/': "
+        "The requested URL returned error: 403"
+    )
+    error_lines = [line for line in checkout_log.splitlines() if "##[error]" in line]
+    return (
+        "repository: baobab-platform/baobab-dev" in checkout_log and
+        "ref: " + provider_ref in checkout_log and
+        "path: .dev10-provider" in checkout_log and
+        "persist-credentials: false" in checkout_log and
+        "remote: Access to this repository has been disabled by GitHub staff." in checkout_log and
+        expected_fatal in checkout_log and error_lines and
+        all(expected_fatal in line for line in error_lines)
+    )
+
+
+def source_acquisition_blocked(token, root, job):
+    """True only for the exact verified GitHub-staff-disabled provider checkout."""
+    try:
+        log = fetch_job_logs(token, job["id"])
+    except (ValueError, KeyError, TypeError, OSError, urllib.error.URLError):
+        return None
+    return provider_checkout_log_matches(root, job, log)
 
 
 def decide(route, engineering, source, experience, acquisition_blocked):
