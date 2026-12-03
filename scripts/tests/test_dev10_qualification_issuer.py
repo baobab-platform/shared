@@ -457,7 +457,7 @@ class CheckPublicationTests(unittest.TestCase):
         base, head, merge = "a" * 40, "b" * 40, "c" * 40
         pr = {"number": 501, "merge_commit_sha": merge}
         pr["base"] = {"ref": "main", "sha": base, "repo": {"id": issuer.REPO_ID}}
-        pr["head"] = {"sha": head, "repo": {"id": issuer.REPO_ID}}
+        pr["head"] = {"sha": head, "ref": "feature", "repo": {"id": issuer.REPO_ID}}
         source_check = {"name": issuer.CONTEXT, "app": {"id": issuer.APP_ID},
                         "head_sha": head, "external_id": "res02:501:" + base + ":" + head}
         merge_check = {"name": issuer.CONTEXT, "app": {"id": issuer.APP_ID},
