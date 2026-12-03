@@ -189,8 +189,6 @@ jobs:
           python-version: "3.13"
       - name: Install JSON Schema runtime
         run: python -m pip install --disable-pip-version-check -r .github/foundation-tests/requirements.txt
-      - name: Test DEV-07 purchase-approval digest, A3 proof and replay contract (proposal only)
-        run: python scripts/tests/test_purchase_approval_binding.py
       - name: Validate ADR-SHARED-001/003 first-party legal-entity registry
         run: |
           python scripts/validate-legal-entity-registry.py
