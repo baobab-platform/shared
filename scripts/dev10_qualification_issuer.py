@@ -448,16 +448,44 @@ def main():
                                 "FAIL" if conclusion == "failure" else "BLOCKED"),
                    "check_conclusion": conclusion, "reason": reason,
                    "routing": route, "evidence": evidence}
-        # Re-read exact refs and authority expiry; no publication for an obsolete candidate.
+        # Re-read exact refs, approval and authority before publishing.
         bound_pr(token, args.pr, base, head)
-        read_authority(root, authority_raw, dt.datetime.now(dt.timezone.utc))
+        record = read_authority(root, authority_raw, dt.datetime.now(dt.timezone.utc))
+        approval = verify_release_approval(token, record, root)
+        receipt["release_approval"] = approval
+        receipt["authority_sha256"] = hashlib.sha256(authority_raw.encode()).hexdigest()
+        summary = "JSON receipt follows:\\n" + json.dumps(receipt, sort_keys=True, indent=2)
+        evidence_digest = hashlib.sha256(
+            json.dumps(evidence, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
+        authority_digest = hashlib.sha256(authority_raw.encode()).hexdigest()
+        external_id = ("res02:" + str(args.pr) + ":" + base + ":" + head + ":" +
+                       evidence_digest + ":" + authority_digest)
+        query = urllib.parse.urlencode({
+            "check_name": CONTEXT, "app_id": APP_ID, "per_page": 100
+        })
+        existing = api(token, PREFIX + "/commits/" + head + "/check-runs?" + query)
+        require(existing["total_count"] <= 100, "ambiguous existing qualification check history")
+        matches = [item for item in existing["check_runs"]
+                   if item.get("name") == CONTEXT and item.get("app", {}).get("id") == APP_ID and
+                   item.get("external_id") == external_id]
+        require(len(matches) <= 1, "duplicate issuer checks exist for identical evidence")
+        if matches:
+            check = matches[0]
+            require(check.get("status") == "completed" and
+                    check.get("conclusion") == conclusion and
+                    check.get("output", {}).get("title") == reason and
+                    check.get("output", {}).get("summary") == summary,
+                    "conflicting issuer result exists for identical evidence")
+            print("Reused check " + str(check["id"]) + ": " + conclusion)
+            return 0 if conclusion == "success" else 1
         check = api(token, PREFIX + "/check-runs", "POST",
                     {"name": CONTEXT, "head_sha": head, "status": "completed",
-                     "conclusion": conclusion, "external_id": "res02:" + str(args.pr) + ":" + base + ":" + head,
-                     "output": {"title": reason, "summary": "```json\n" +
-                                json.dumps(receipt, sort_keys=True, indent=2) + "\n```"}})
+                     "conclusion": conclusion, "external_id": external_id,
+                     "output": {"title": reason, "summary": summary}})
         require(check["app"]["id"] == APP_ID and check["head_sha"] == head and
-                check["name"] == CONTEXT and check["conclusion"] == conclusion,
+                check["name"] == CONTEXT and check["conclusion"] == conclusion and
+                check["external_id"] == external_id,
                 "published check identity mismatch")
         print("Published check " + str(check["id"]) + ": " + conclusion)
         return 0 if conclusion == "success" else 1
