@@ -11,8 +11,9 @@ fleet or production baseline acceptance.
 ## Why this is a bounded rollback
 
 Shared's current project contract is Node `24.21.0` (`.node-version`),
-Node engine `>=24`, pnpm `11.24.0` (`packageManager`), and Turbo
-`2.11.10`. The Shared `frontend` profile requires Node, pnpm, GitHub CLI
+Node engine `>=24` and pnpm `11.24.0` (`packageManager`). The repository's
+`package.json` is authoritative for the exact Turbo dependency, currently
+`2.11.13`. The Shared `frontend` profile requires Node, pnpm, GitHub CLI
 and Turbo; the profile catalogue's minimum provider release is `1.4.4`.
 The v1.4.4 frontend digest is recorded in the Shared row of the
 DEV-10 toolchain read-model snapshot at source commit
@@ -43,7 +44,7 @@ other repository profiles, or any DEV-10/14/15 qualification gate.
 | Node | `.node-version = 24.21.0`; `engines.node >=24` | Consumer requirement and historical source snapshot only; exact image Node binary is not verified |
 | Corepack/pnpm | `packageManager = pnpm@11.24.0` | Consumer requirement and historical source snapshot only; exact image Corepack/pnpm is not verified |
 | GitHub CLI | Profile capability `development.github_cli` | Required by the manifest; actual image command/version is not verified |
-| Turbo | Profile capability `frontend_tooling.turbo`; root devDependency `2.11.10` | Project dependency is pinned; actual image command/version is not verified |
+| Turbo | Profile capability `frontend_tooling.turbo`; exact root devDependency in `package.json` | Project dependency is pinned; actual image command/version is not verified |
 | Prebuild | `updateContentCommand` runs the Codespaces Node tests | Source tests run on the pinned GitHub-hosted Node 24.21.0 runner, not inside the image |
 | Post-create | `baobab-verify --contract` | Lifecycle declaration is source-tested; command presence/execution inside the image is not verified |
 | Dependency bootstrap | `scripts/codespaces/bootstrap.mjs` uses exact Node/pnpm and frozen lock | Source-level negative tests only; bootstrap has not been run inside this image |
@@ -67,6 +68,8 @@ tested in a secret-free, isolated runner.
 ## Startup and credential boundary
 
 - Prebuild runs credential-free source tests only.
+- Grant Shared Codespaces access to the GHCR package. Image pull access is
+  separate from permission to read the disabled provider source repository.
 - Post-create runs local environment-contract validation only; it does not
   install dependencies or contact a private registry.
 - Post-start configures a user-level npmrc reference to an approved environment

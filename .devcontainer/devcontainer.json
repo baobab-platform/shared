@@ -25,14 +25,6 @@
   "waitFor": "postCreateCommand",
   "customizations": {
     "codespaces": {
-      "repositories": {
-        "baobab-platform/baobab-dev": {
-          "permissions": {
-            "contents": "read",
-            "packages": "read"
-          }
-        }
-      },
       "openFiles": [
         "README.md"
       ]

@@ -18,7 +18,9 @@ Before creating a Codespace, an organisation package owner must add
 `baobab-platform/shared` to **Manage Codespaces access** for the GHCR
 `baobab-dev` package (or verify inherited access). **Manage Actions access**
 is separate and is required for this repository's workflow to authenticate
-to GHCR.
+to GHCR. The Dev Container does not ask for access to the disabled
+`baobab-dev` source repository. Grant image pull access to Shared in the
+package settings, following [GitHub's private registry guidance](https://docs.github.com/en/codespaces/reference/allowing-your-codespace-to-access-a-private-registry).
 
 The Dev Container lifecycle is deliberately separated:
 
