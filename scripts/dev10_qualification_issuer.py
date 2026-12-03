@@ -159,15 +159,22 @@ def authenticate(private_key):
                      "actions": "read", "checks": "write", "contents": "read",
                      "metadata": "read", "pull_requests": "read"}})
     token = issued["token"]
-    print("::add-mask::" + token, flush=True)
-    require(issued["permissions"] == {
-        "actions": "read", "checks": "write", "contents": "read",
-        "metadata": "read", "pull_requests": "read"
-    }, "issued token permissions exceed the check-issuer scope")
-    selected = api(token, "/installation/repositories?per_page=100")
-    require(selected["total_count"] == 1 and selected["repositories"][0]["id"] == REPO_ID,
-            "unexpected token repository scope")
-    return token
+    try:
+        print("::add-mask::" + token, flush=True)
+        require(issued["permissions"] == {
+            "actions": "read", "checks": "write", "contents": "read",
+            "metadata": "read", "pull_requests": "read"
+        }, "issued token permissions exceed the check-issuer scope")
+        selected = api(token, "/installation/repositories?per_page=100")
+        require(selected["total_count"] == 1 and selected["repositories"][0]["id"] == REPO_ID,
+                "unexpected token repository scope")
+        return token
+    except Exception:
+        try:
+            api(token, "/installation/token", "DELETE")
+        except Exception:
+            pass
+        raise
 
 
 def approval_reference(value):
