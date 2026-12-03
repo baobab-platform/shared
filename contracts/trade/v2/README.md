@@ -300,12 +300,14 @@ re-resolving current authority immediately before execution.
 
 **AuthenticationFactsV1** (authentication binding) contains the profile,
 IAM issuer and subject, provider-session binding, confidential BFF-session
-binding, exact operation, `attempt_id`, `idempotency_key`, challenge ID,
-SHA-256 of the raw challenge nonce, challenge issue/expiry times, one-use
-proof ID, proof authentication/expiry times, and the transaction and
-authority digests. Raw provider/BFF session identifiers, WebAuthn assertion
-bytes and bearer credentials are never included in the binding or browser
-response.
+binding, both the Trade operation (`trade.purchase-approval.decide`) and its
+explicit IAM assurance-operation mapping (`HIGH_VALUE_APPROVAL`),
+`attempt_id`, `idempotency_key`, challenge ID, SHA-256 of the raw challenge
+nonce, challenge issue/expiry times, one-use proof ID, proof
+authentication/expiry times, valuation ID/digest/amount/currency/scale, and
+the transaction and authority digests. Raw provider/BFF session identifiers,
+WebAuthn assertion bytes and bearer credentials are never included in the
+binding or browser response.
 
 The transaction digest is also copied into the existing
 `BuyerCommitmentValuation`. Its `valuation_digest` must match the exact
@@ -328,9 +330,10 @@ qualification evidence.
 The proposed handoff is aligned to the current IAM-N06 A3 source profile:
 IAM mints a 32-byte cryptographically random nonce and an opaque challenge ID;
 the challenge is bound to the exact current issuer, subject, provider session,
-BFF session, RP/origin, credential and `HIGH_VALUE_APPROVAL` operation. Its
-expiry is no later than 90 seconds after issue and is shortened to the earliest
-current IAM/provider/BFF evidence expiry. The challenge is atomically consumed
+BFF session, RP/origin, credential and IAM `HIGH_VALUE_APPROVAL` assurance
+operation mapped to Trade `trade.purchase-approval.decide`. Its expiry is no
+later than 90 seconds after issue and is shortened to the earliest current
+IAM/provider/BFF evidence expiry. The challenge is atomically consumed
 once. The binding stores only the nonce SHA-256, challenge ID and timestamps;
 the raw nonce is not persisted here.
 
