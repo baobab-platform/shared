@@ -287,27 +287,51 @@ def bound_open_pr(token, number, base, head):
     return pr
 
 
+def associated_pr(run, number, base, head):
+    matches = [pr for pr in run.get("pull_requests", [])
+               if pr.get("number") == number]
+    if len(matches) != 1:
+        return None
+    pr = matches[0]
+    if (pr.get("base", {}).get("sha") != base or
+            pr.get("base", {}).get("ref") != "main" or
+            pr.get("base", {}).get("repo", {}).get("id") != REPO_ID or
+            pr.get("head", {}).get("sha") != head or
+            pr.get("head", {}).get("repo", {}).get("id") != REPO_ID):
+        return None
+    return pr
+
+
 def run_bound(run, number, base, head, path):
-    return (run.get("event") == "pull_request" and run.get("head_sha") == head and
-            run.get("path") == path and run.get("repository", {}).get("id") == REPO_ID and
-            run.get("head_repository", {}).get("id") == REPO_ID and
-            any(p.get("number") == number and p.get("base", {}).get("sha") == base and
-                p.get("base", {}).get("ref") == "main" and
-                p.get("base", {}).get("repo", {}).get("id") == REPO_ID and
-                p.get("head", {}).get("sha") == head and
-                p.get("head", {}).get("repo", {}).get("id") == REPO_ID
-                for p in run.get("pull_requests", [])))
+    run_sha = run.get("head_sha")
+    return (
+        run.get("event") == "pull_request" and
+        isinstance(run_sha, str) and re.fullmatch(r"[0-9a-f]{40}", run_sha) is not None and
+        run.get("path") == path and
+        run.get("repository", {}).get("id") == REPO_ID and
+        run.get("head_repository", {}).get("id") == REPO_ID and
+        run.get("run_attempt", 0) >= 1 and
+        associated_pr(run, number, base, head) is not None
+    )
 
 
 def jobs_for(token, number, base, head, workflow):
     path = ".github/workflows/" + workflow
-    listing = api(token, PREFIX + "/actions/workflows/" + workflow +
-                  "/runs?event=pull_request&head_sha=" + head + "&per_page=100")
-    require(listing["total_count"] <= 100, "ambiguous workflow history")
-    matches = [r for r in listing["workflow_runs"] if run_bound(r, number, base, head, path)]
-    require(matches, "missing exact-base workflow: " + workflow)
+    runs = []
+    for page in range(1, 11):
+        listing = api(token, PREFIX + "/actions/workflows/" + workflow +
+                      "/runs?event=pull_request&per_page=100&page=" + str(page))
+        if page == 1:
+            require(listing["total_count"] <= 1000, "ambiguous workflow history")
+        runs.extend(listing["workflow_runs"])
+        if len(listing["workflow_runs"]) < 100:
+            break
+    else:
+        raise ValueError("workflow history exceeds bounded 1000-run search")
+    matches = [run for run in runs if run_bound(run, number, base, head, path)]
+    require(matches, "missing exact PR/base/head workflow: " + workflow)
     # Never choose an older successful run over a newer pending or failing run.
-    run = max(matches, key=lambda r: (r["created_at"], r["id"]))
+    run = max(matches, key=lambda item: (item["created_at"], item["id"], item["run_attempt"]))
     require(run["status"] == "completed" and
             run.get("conclusion") in ("success", "failure"),
             "workflow is not in a supported terminal state: " + workflow)
@@ -318,11 +342,16 @@ def jobs_for(token, number, base, head, workflow):
     jobs = {}
     for job in listing["jobs"]:
         require(job["name"] not in jobs, "duplicate job name")
-        require(job["run_id"] == run["id"] and job["head_sha"] == head and
+        require(job["run_id"] == run["id"] and
+                job["head_sha"] == run["head_sha"] and
                 job["status"] == "completed" and job["run_attempt"] == attempt and
                 job.get("conclusion") in ("success", "failure", "cancelled", "skipped",
                                           "timed_out", "action_required", "neutral"),
                 "job identity or terminal conclusion mismatch")
+        job = dict(job)
+        job["source_head_sha"] = head
+        job["workflow_run_head_sha"] = run["head_sha"]
+        job["workflow_run_attempt"] = attempt
         jobs[job["name"]] = job
     return run, jobs
 
@@ -330,9 +359,13 @@ def jobs_for(token, number, base, head, workflow):
 def checked_job(token, jobs, name, head):
     require(name in jobs, "missing job: " + name)
     job = jobs[name]
+    require(job["source_head_sha"] == head and
+            job["head_sha"] == job["workflow_run_head_sha"] and
+            job["run_attempt"] == job["workflow_run_attempt"],
+            "job source-head or workflow-run SHA binding mismatch: " + name)
     check = api(token, PREFIX + "/check-runs/" + str(job["id"]))
     require(check["id"] == job["id"] and check["app"]["id"] == ACTIONS_ID and
-            check["head_sha"] == head and check["name"] == name and
+            check["head_sha"] == job["workflow_run_head_sha"] and check["name"] == name and
             check["status"] == "completed" and check["conclusion"] == job["conclusion"],
             "check identity mismatch: " + name)
     job = dict(job)
