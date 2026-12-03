@@ -191,6 +191,9 @@ Run `python scripts/tests/test_estate_commerce_classification.py`.
 
 ### High-value purchase approval attempt (`purchase-approval-binding.schema.json`)
 
+**Status: proposal for review.** The wire profile is not approved for consumer pins or
+runtime use. Use this draft for design review and schema tests only.
+
 Proposed initial connected IAM-N06 A3 profile for the existing
 `trade.purchase-approval.decide` operation. The first qualified outcome is
 `APPROVED` on a persistent, pending Trade PurchaseApproval. The approval row

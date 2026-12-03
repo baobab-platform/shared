@@ -153,65 +153,9 @@ on:
       - "scripts/action_advisory_watch.py"
       - "scripts/tests/**"
       - ".github/foundation-tests/requirements.txt"
+  # Required checks must be emitted on every pull request, including changes
+  # outside the former path allowlist. Keep the existing push filter.
   pull_request:
-    paths:
-      - ".github/workflows/**"
-      - ".github/actions/**"
-      - ".github/dependabot.yml"
-      - "contracts/**"
-      - "docs/adr/**"
-      - "docs/architecture/**"
-      - "docs/governance/engineering-philosophy-review.md"
-      - "docs/governance/baobab-dependency-security-maintenance-policy-v1.0.md"
-      - "templates/dependabot.yml"
-      - "README.md"
-      - "scripts/validate-legal-entity-registry.py"
-      - "scripts/validate-governance-contracts.rb"
-      - "scripts/validate-cross-engine-contracts.rb"
-      - "scripts/validate-erp-contracts.rb"
-      - "scripts/validate-identity-events-contracts.rb"
-      - "scripts/validate-authorization-contracts.rb"
-      - "scripts/validate-capability-contracts.rb"
-      - "scripts/tests/test_capability_resolution_conformance.py"
-      - "scripts/validate-trade-contracts.rb"
-      - "scripts/validate-trade-document-contracts.py"
-      - "scripts/validate-cross-engine-reference-contracts.py"
-      - "scripts/validate-regulatory-document-exchange-contracts.py"
-      - "scripts/validate-documents-event-activation.py"
-      - "scripts/validate-regulations-event-activation.py"
-      - "scripts/validate-intelligence-namespace-boundary.py"
-      - "scripts/rtd_conformance.py"
-      - "scripts/validate-event-registry.py"
-      - "scripts/validate-organisation-contracts.py"
-      - "scripts/validate-admission-contracts.py"
-      - "scripts/validate-operating-business-contracts.py"
-      - "scripts/validate-administration-contracts.py"
-      - "scripts/validate-seller-binding-contract.py"
-      - "scripts/validate-erp-posting-authority-contract.py"
-      - "scripts/validate-trade-order-authority-contract.py"
-      - "scripts/validate-payments-money-movement-authority-contract.py"
-      - "scripts/validate-evidence-contracts.py"
-      - "scripts/validate-finance-contracts.py"
-      - "scripts/validate-wms-contracts.py"
-      - "scripts/validate-people-contracts.py"
-      - "scripts/tests/test_scanner_intake_contract.py"
-      - "scripts/validate-commercial-contracts.py"
-      - "scripts/validate-control-plane-contracts.py"
-      - "scripts/validate-topology-contracts.py"
-      - "scripts/validate-identity-runtime-contracts.py"
-      - "scripts/validate-federation-contracts.py"
-      - "scripts/capability_catalogue.py"
-      - "scripts/contract_lock.py"
-      - "scripts/event_contexts.py"
-      - ".baobab/contract-consumer-lock.schema.json"
-      - "scripts/engine_integration_profile.py"
-      - "scripts/ea_dev_register.py"
-      - "scripts/validate_ea_xb_acceptance.py"
-      - "scripts/validate_ea_xb_v11_proposal.py"
-      - "scripts/dev07_transaction_gate.py"
-      - "scripts/action_advisory_watch.py"
-      - "scripts/tests/**"
-      - ".github/foundation-tests/requirements.txt"
   workflow_dispatch:
 
 permissions:
@@ -424,4 +368,25 @@ jobs:
       required-ecosystems: "github-actions,npm"
       policy-level: "strict"
 
-
+  result:
+    name: Canonical CI / Result
+    if: always()
+    needs: [governance-contracts, action-pinning, dependabot-config]
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    steps:
+      - name: Require successful canonical CI jobs
+        env:
+          GOVERNANCE: ${{ needs.governance-contracts.result }}
+          PINNING: ${{ needs.action-pinning.result }}
+          DEPENDABOT: ${{ needs.dependabot-config.result }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for result in "$GOVERNANCE" "$PINNING" "$DEPENDABOT"; do
+            if [[ "$result" != success ]]; then
+              echo "::error::Canonical CI requires all three jobs to succeed"
+              exit 1
+            fi
+          done
