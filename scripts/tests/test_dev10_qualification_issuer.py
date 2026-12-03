@@ -308,8 +308,9 @@ class TerminalEvidenceTests(unittest.TestCase):
             calls.append(path)
             return workflow_listing if "/actions/workflows/" in path else jobs_listing
         with patch.object(issuer, "api", side_effect=fake_api):
-            actual_run, jobs = issuer.jobs_for("token", 501, "a" * 40, "b" * 40, "ci.yml")
+            actual_run, jobs = issuer.jobs_for("token", 501, "a" * 40, "b" * 40, "feature", "ci.yml")
         self.assertNotIn("head_sha=", calls[0])
+        self.assertIn("branch=feature", calls[0])
         self.assertEqual(actual_run["head_sha"], "c" * 40)
         self.assertEqual(jobs["Canonical CI / Result"]["source_head_sha"], "b" * 40)
         self.assertEqual(jobs["Canonical CI / Result"]["workflow_run_head_sha"], "c" * 40)
@@ -325,7 +326,7 @@ class TerminalEvidenceTests(unittest.TestCase):
             "total_count": 1, "workflow_runs": [run]
         }):
             self.assertEqual(
-                issuer.latest_bound_run_sha("token", 501, "a" * 40, "b" * 40),
+                issuer.latest_bound_run_sha("token", 501, "a" * 40, "b" * 40, "feature"),
                 "c" * 40)
 
     def test_jobs_for_rejects_nonterminal_workflow_conclusion(self):
@@ -334,7 +335,7 @@ class TerminalEvidenceTests(unittest.TestCase):
         listing = {"total_count": 1, "workflow_runs": [run]}
         with patch.object(issuer, "api", return_value=listing):
             with self.assertRaises(ValueError):
-                issuer.jobs_for("token", 501, "a" * 40, "b" * 40, "ci.yml")
+                issuer.jobs_for("token", 501, "a" * 40, "b" * 40, "feature", "ci.yml")
 
     def test_jobs_for_does_not_fall_back_to_older_success_when_newer_run_pending(self):
         from unittest.mock import patch
@@ -344,7 +345,7 @@ class TerminalEvidenceTests(unittest.TestCase):
         listing = {"total_count": 2, "workflow_runs": [older, newer]}
         with patch.object(issuer, "api", return_value=listing):
             with self.assertRaises(ValueError):
-                issuer.jobs_for("token", 501, "a" * 40, "b" * 40, "ci.yml")
+                issuer.jobs_for("token", 501, "a" * 40, "b" * 40, "feature", "ci.yml")
 
     def test_jobs_for_rejects_duplicate_named_jobs(self):
         from unittest.mock import patch
@@ -356,7 +357,7 @@ class TerminalEvidenceTests(unittest.TestCase):
         jobs_listing = {"total_count": 2, "jobs": [job, dict(job, id=3)]}
         with patch.object(issuer, "api", side_effect=[workflow_listing, jobs_listing]):
             with self.assertRaises(ValueError):
-                issuer.jobs_for("token", 501, "a" * 40, "b" * 40, "ci.yml")
+                issuer.jobs_for("token", 501, "a" * 40, "b" * 40, "feature", "ci.yml")
 
     def test_jobs_for_rejects_stale_attempt(self):
         from unittest.mock import patch
@@ -368,7 +369,7 @@ class TerminalEvidenceTests(unittest.TestCase):
         jobs_listing = {"total_count": 1, "jobs": [stale_job]}
         with patch.object(issuer, "api", side_effect=[workflow_listing, jobs_listing]):
             with self.assertRaises(ValueError):
-                issuer.jobs_for("token", 501, "a" * 40, "b" * 40, "ci.yml")
+                issuer.jobs_for("token", 501, "a" * 40, "b" * 40, "feature", "ci.yml")
 
     def test_checked_job_binds_check_run_id_sha_and_conclusion(self):
         from unittest.mock import patch
