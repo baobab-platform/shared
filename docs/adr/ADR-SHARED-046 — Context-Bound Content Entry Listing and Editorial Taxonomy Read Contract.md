@@ -54,7 +54,7 @@ The request is expected to carry:
 
 The provider MUST validate the PlatformContext for the actual caller. Missing or malformed context is a client error; a context that cannot be validated, or a tenant/context mismatch, is refused without disclosing the tenant behind the context. CP unavailability fails closed.
 
-Published content is the default and only public result. Draft or unpublished entries may be included only when preview is explicitly requested, the caller has the separate `content:entry:preview` scope, and the response is `Cache-Control: no-store`. Listing does not grant preview authority.
+Published content is the default and only public result. Draft or unpublished entries may be included only when preview is explicitly requested, the caller has an IAM-approved preview scope for the listing operation, and the response is `Cache-Control: no-store`. The existing resolve contract names `content:entry:preview`. Reusing that scope for listing requires an explicit IAM decision; an existing resolve grant does not establish listing or preview authority.
 
 ## 4. Determinism, inheritance and pagination
 
@@ -72,15 +72,17 @@ The continuation cursor MUST be opaque to the caller and bound to at least:
 
 A cursor from a different context or query MUST be rejected. Repeated pages MUST NOT duplicate or omit records within the documented snapshot semantics. The contract must specify cursor expiry and the response for an expired cursor.
 
-The proposed continuation profile fixes the effective time, canonical filters, sort order, page size, publication mode and winning canonical representations for the traversal. The contract implementation MUST define a versioned canonicalization algorithm for the complete query tuple. It MUST materialize defaults before fingerprinting; distinguish absent, null and explicit values; reject duplicate, unknown and ambiguous parameters; and produce the same fingerprint for semantically equivalent requests. The cursor MUST bind to that fingerprint and the contract major version. A continuation that changes any bound dimension, including page size, MUST be rejected.
+The proposed continuation profile fixes the effective time, canonical filters, sort order, page size, publication mode and winning canonical representations for the traversal. The contract implementation MUST define a versioned canonicalization algorithm for the complete query tuple. It MUST materialize defaults before fingerprinting and produce the same fingerprint for semantically equivalent requests. An omitted field and its explicitly supplied default are equivalent only when the declared field semantics make them equivalent. Explicit null MUST be rejected unless allowed by the field schema, and MUST remain distinct from omission or a default whenever its semantics differ. Duplicate, unknown and ambiguous parameters MUST be rejected. The cursor MUST bind to the resulting fingerprint and the contract major version. A continuation that changes any bound dimension, including page size, MUST be rejected.
 
 Each traversal MUST use one stable snapshot. The provider MUST identify the snapshot by an immutable revision, database snapshot or equivalent stable continuation state and bind that identity into the cursor. All pages MUST be evaluated against the same publication, temporal eligibility, inheritance-policy version and winning canonical representations. The provider MUST NOT silently advance to a newer snapshot between pages. If the original snapshot is no longer available, it MUST return `409 CURSOR_SNAPSHOT_UNAVAILABLE` and require a new listing; it MUST NOT continue against a different snapshot or silently restart.
 
 Cursors MUST be integrity-protected and unforgeable. They MUST NOT expose credentials, internal database identifiers or other sensitive claims in readable form. The provider MUST enforce a server-controlled maximum cursor lifetime configured for the content-key contract; clients MUST NOT extend it. The response containing a continuation cursor MUST expose its absolute `expires_at`, and the exact maximum lifetime MUST be specified and approved in the implementation contract before that contract is accepted. An expired cursor MUST return `410 CURSOR_EXPIRED`. A malformed, tampered, cross-context, cross-query or wrong-version cursor MUST return `400 INVALID_CURSOR` without disclosing which binding failed. Current authority MUST be revalidated on every continuation; revoked or insufficient authority MUST return the normal authorization denial and MUST NOT be overridden by a still-valid cursor. No error may cause the provider to return a first page or broaden visibility implicitly.
 
+Snapshot stability does not preserve permission to serve withdrawn content. If current publication or scope policy makes a snapshot ineligible for the caller, the provider MUST refuse the continuation as `409 CURSOR_SNAPSHOT_UNAVAILABLE` after current authorization succeeds. It MUST NOT return withdrawn entries, stale facet counts or stale sitemap evidence, or silently drop entries from the snapshot and continue. The caller may begin a new listing under current policy.
+
 For editorial article listing, the proposed stable order is publication time descending, then canonical content identity ascending as a unique tie-breaker. The implementation schema MUST define a finite page-size range and default. The requested page size is fixed for the traversal and cannot be changed on continuation. Unsupported orderings and page sizes MUST be rejected rather than silently clamped or ignored.
 
-Reusable public responses MUST vary by every effective context and query dimension, including tenant, LegalEntity, Digital Estate, Market, locale, effective time, content key, normalized filters, order, page size, cursor, publication mode, snapshot and contract/policy version. A shared cache MUST NOT reuse a response across distinct effective contexts. Context-sensitive public responses may be cached only when the cache key demonstrably partitions on the complete canonical context/query fingerprint; otherwise they MUST use `Cache-Control: no-store`. Preview responses are always `no-store` and separately authorised, including when following a cursor. A cache hit MUST never bypass current authorization for preview or continuation requests.
+Reusable public responses MUST vary by every effective context and query dimension, including tenant, LegalEntity, Digital Estate, Market, locale, effective time, content key, normalized filters, order, page size, cursor, publication mode, snapshot and contract/policy version. A shared cache MUST NOT reuse a response across distinct effective contexts. Context-sensitive public responses may be cached only when the cache key demonstrably partitions on the complete canonical context/query fingerprint and the serving path enforces current authorization and publication policy on every hit, including the first page. Otherwise they MUST use `Cache-Control: no-store`. Preview responses are always `no-store` and separately authorised, including when following a cursor.
 
 ## 5. Editorial taxonomy and content-specific schemas
 
@@ -110,6 +112,14 @@ The accepted contract MUST preserve:
 - no public exposure of draft, unpublished or out-of-market content.
 
 Negative tests are mandatory for cross-tenant context, mismatched market/locale claims, missing or invalid context, unauthorised preview, preview cache leakage, cross-context cursor replay, tampered/expired cursor, wrong query fingerprint, changed page size, unsupported filters/orderings, duplicate query parameters, ambiguous inheritance, duplicate canonical identities, snapshot loss between pages, stale policy/publication state, unpublished or out-of-market disclosure, cache-key collision across contexts and pagination boundary errors. Positive tests MUST prove that equivalent canonical queries produce the same fingerprint, all pages retain one snapshot and order, page boundaries have no duplicate or omitted canonical identities, and facets/sitemap eligibility match the list's visibility predicate. Provider and estate qualification must demonstrate the same visibility rules for results, category facets and sitemap eligibility.
+
+The implementation qualification MUST also exercise a withdrawn entry after
+page one (a later continuation returns `409 CURSOR_SNAPSHOT_UNAVAILABLE`
+with no stale entries or facets), a first-page cache hit after authorization
+revocation (the normal authorization denial), and a resolve-only preview
+grant (listing preview is refused). Compare omitted fields with explicitly
+supplied defaults and schema-allowed nulls according to their declared
+semantics.
 
 ## 7. Alternatives considered
 
@@ -150,7 +160,7 @@ After the ADR is accepted with the owner acknowledgements above:
 1. Shared publishes the canonical request/response schemas, OpenAPI, capability definition and catalogue entry in a separate implementation PR.
 2. CMS implements the route and Payload-backed Insights/taxonomy source using the accepted content inheritance policy, with positive and negative integration tests.
 3. CP registers the CMS provider binding and engine-instance resolution through its accepted runtime model.
-4. IAM provisions only the least-privilege workload scope explicitly approved by IAM; the candidate `content:entry:preview` name in this proposal is not an existing grant or authority.
+4. IAM provisions only the least-privilege workload scope explicitly approved for listing. The existing resolve preview scope conveys no listing authority by itself.
 5. ZuriBeans pins the accepted Shared contract and CMS revision, implements the read-only adapter, reconciles canonical content identities, proves publication/market/locale parity and preserves public URL/redirect behaviour.
 6. The file projection is removed only after independent parity and migration evidence is retained.
 
