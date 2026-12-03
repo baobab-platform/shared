@@ -512,6 +512,22 @@ def changed_protected_inputs(paths):
     )
 
 
+def workflow_receipt(run):
+    return {
+        "run_id": run["id"], "attempt": run["run_attempt"],
+        "path": run["path"], "event": run["event"],
+        "head_sha": run["head_sha"], "conclusion": run["conclusion"],
+        "created_at": run["created_at"]
+    }
+
+
+def job_receipt(job):
+    return {
+        "job_id": job["id"], "check_run_id": job["check_run_id"],
+        "conclusion": job["conclusion"]
+    }
+
+
 def evaluate(token, root, number, base, head):
     bound_pr(token, number, base, head)
     # Fetch Git objects only. Do not checkout, import or execute candidate files.
@@ -532,27 +548,70 @@ def evaluate(token, root, number, base, head):
         return ("action_required",
                 "BLOCKED: PR changes protected qualification evaluator, policy, workflow or tests",
                 route, {"protected_inputs_modified": protected_changes})
-    engineering, experience, evidence = [], [], {}
-    source = None
-    for workflow, names in REQUIRED.items():
+
+    evidence = {"workflow_runs": {}, "jobs": {}}
+    engineering = []
+    runs, jobs_by_workflow = {}, {}
+    for workflow in REQUIRED:
         run, jobs = jobs_for(token, number, base, head, workflow)
-        evidence[workflow] = {"run_id": run["id"], "attempt": run["run_attempt"], "jobs": {}}
-        for name in names:
+        runs[workflow], jobs_by_workflow[workflow] = run, jobs
+        evidence["workflow_runs"][workflow] = workflow_receipt(run)
+        evidence["jobs"][workflow] = {}
+        for name in REQUIRED[workflow]:
             job = checked_job(token, jobs, name, head)
+            evidence["jobs"][workflow][name] = job_receipt(job)
             engineering.append(job["conclusion"])
-            evidence[workflow]["jobs"][name] = job["id"]
-        if workflow == "dev10-tooling.yml":
-            source = checked_job(token, jobs, "source-matrix", head)
-            evidence[workflow]["jobs"]["source-matrix"] = source["id"]
+
+    foundation_run = runs["foundation.yml"]
+    ci_run = runs["ci.yml"]
+    dev10_run = runs["dev10-tooling.yml"]
+    if foundation_run["conclusion"] != "success" or ci_run["conclusion"] != "success":
+        return ("failure",
+                "Foundation or Canonical CI workflow did not conclude success",
+                route, evidence)
+
+    dev10_jobs = jobs_by_workflow["dev10-tooling.yml"]
+    expected_dev10_jobs = set(REQUIRED["dev10-tooling.yml"]) | {
+        "source-matrix", "DEV-10 / Qualification Candidate"
+    }
+    require(set(dev10_jobs) == expected_dev10_jobs,
+            "DEV-10 workflow job set changed from the approved contract")
+    source = checked_job(token, dev10_jobs, "source-matrix", head)
+    candidate = checked_job(token, dev10_jobs, "DEV-10 / Qualification Candidate", head)
+    evidence["jobs"]["dev10-tooling.yml"]["source-matrix"] = job_receipt(source)
+    evidence["jobs"]["dev10-tooling.yml"]["DEV-10 / Qualification Candidate"] = job_receipt(candidate)
+    acquisition = source_acquisition_blocked(token, root, source)
+
+    if dev10_run["conclusion"] == "failure":
+        if source["conclusion"] != "failure":
+            return ("failure",
+                    "DEV-10 workflow failed outside the provider source-matrix failure",
+                    route, evidence)
+        if acquisition is False:
+            return ("failure",
+                    "DEV-10 workflow failed and provider acquisition failure is not an authorised outage",
+                    route, evidence)
+        if candidate["conclusion"] not in ("failure", "success"):
+            return ("action_required",
+                    "BLOCKED: DEV-10 candidate result is not terminally classifiable",
+                    route, evidence)
+
+    experience = []
     if route["provider_qualification"] == "CANDIDATE_NOT_APPLICABLE":
-        run, jobs = jobs_for(token, number, base, head, "experience-foundations.yml")
-        evidence["experience-foundations.yml"] = {"run_id": run["id"], "attempt": run["run_attempt"], "jobs": {}}
+        exp_run, exp_jobs = jobs_for(token, number, base, head, "experience-foundations.yml")
+        evidence["workflow_runs"]["experience-foundations.yml"] = workflow_receipt(exp_run)
+        evidence["jobs"]["experience-foundations.yml"] = {}
+        if exp_run["conclusion"] != "success":
+            return ("failure", "Experience Foundations workflow did not conclude success",
+                    route, evidence)
         for name in EXPERIENCE:
-            job = checked_job(token, jobs, name, head)
+            job = checked_job(token, exp_jobs, name, head)
             experience.append(job["conclusion"])
-            evidence["experience-foundations.yml"]["jobs"][name] = job["id"]
-    conclusion, reason = decide(route["provider_qualification"], engineering,
-                                source["conclusion"], experience, source_acquisition_blocked(token, root, source))
+            evidence["jobs"]["experience-foundations.yml"][name] = job_receipt(job)
+
+    conclusion, reason = decide(
+        route["provider_qualification"], engineering, source["conclusion"],
+        experience, acquisition)
     return conclusion, reason, route, evidence
 
 
