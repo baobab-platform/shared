@@ -577,6 +577,7 @@ def main():
             except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError,
                     urllib.error.URLError) as error:
                 return sweep_open_prs(token, root, authority_raw, error)
+
         require(event in ("workflow_dispatch", "workflow_run") and
                 isinstance(args.pr, int) and args.pr > 0 and isinstance(args.head, str),
                 "exact PR number and head are required outside the scheduled sweep")
@@ -593,7 +594,7 @@ def main():
             publish_blocked(token, args.pr, base, head, authority_raw,
                             ValueError("PR base is not the current protected main SHA"))
             return 1
-    try:
+
         try:
             require(os.environ["DEV10_QUALIFICATION_APP_ID"] == str(APP_ID) and
                     os.environ["DEV10_QUALIFICATION_INSTALLATION_ID"] == str(INSTALLATION_ID),
@@ -604,6 +605,7 @@ def main():
                 urllib.error.URLError) as error:
             publish_blocked(token, args.pr, base, head, authority_raw, error)
             return 1
+
         bound_pr(token, args.pr, base, head)
         try:
             conclusion, reason, route, evidence = evaluate(token, root, args.pr, base, head)
@@ -611,24 +613,24 @@ def main():
                 urllib.error.URLError) as error:
             publish_blocked(token, args.pr, base, head, authority_raw, error)
             return 1
-        receipt = {"repository_id": REPO_ID, "pr": args.pr, "base_sha": base, "head_sha": head,
-                   "issuer_app_id": APP_ID, "installation_id": INSTALLATION_ID,
-                   "authority_sha256": hashlib.sha256(authority_raw.encode()).hexdigest(),
-                   "approval_reference": record["approval_reference"],
-                   "release_approval": approval,
-                   "custodian": record["custodian"],
-                   "revocation_source": record["revocation_source"],
-                   "authority_effective_at": record["effective_at"],
-                   "authority_expires_at": record["expires_at"],
-                   "evaluator_commit": record["evaluator_commit"],
-                   "evaluator_sha256": record["sha256"]["scripts/dev10_qualification_issuer.py"],
-                   "policy": routing.POLICY,
-                   "policy_sha256": record["sha256"]["scripts/dev10_gate_routing.py"],
-                   "decision": ("PASS" if conclusion == "success" else
-                                "FAIL" if conclusion == "failure" else "BLOCKED"),
-                   "check_conclusion": conclusion, "reason": reason,
-                   "routing": route, "evidence": evidence}
-        # Re-read exact refs, approval and authority before publishing.
+        receipt = {
+            "repository_id": REPO_ID, "pr": args.pr, "base_sha": base, "head_sha": head,
+            "issuer_app_id": APP_ID, "installation_id": INSTALLATION_ID,
+            "authority_sha256": hashlib.sha256(authority_raw.encode()).hexdigest(),
+            "approval_reference": record["approval_reference"],
+            "release_approval": approval, "custodian": record["custodian"],
+            "revocation_source": record["revocation_source"],
+            "authority_effective_at": record["effective_at"],
+            "authority_expires_at": record["expires_at"],
+            "evaluator_commit": record["evaluator_commit"],
+            "evaluator_sha256": record["sha256"]["scripts/dev10_qualification_issuer.py"],
+            "policy": routing.POLICY,
+            "policy_sha256": record["sha256"]["scripts/dev10_gate_routing.py"],
+            "decision": ("PASS" if conclusion == "success" else
+                         "FAIL" if conclusion == "failure" else "BLOCKED"),
+            "check_conclusion": conclusion, "reason": reason,
+            "routing": route, "evidence": evidence
+        }
         try:
             bound_pr(token, args.pr, base, head)
             record = read_authority(root, authority_raw, dt.datetime.now(dt.timezone.utc))
@@ -645,8 +647,6 @@ def main():
         return 0 if conclusion == "success" else 1
     finally:
         api(token, "/installation/token", "DELETE")
-
-
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
