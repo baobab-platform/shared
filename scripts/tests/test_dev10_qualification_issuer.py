@@ -940,7 +940,7 @@ class IssuerWorkflowCustodyTests(unittest.TestCase):
         workflow = (root / ".github/workflows/dev10-qualification-issuer.yml").read_text()
         self.assertRegex(workflow, r"(?m)^    environment: dev10-qualification$")
         self.assertIn("DEV10_QUALIFICATION_APP_PRIVATE_KEY: ${{ secrets.DEV10_QUALIFICATION_APP_PRIVATE_KEY }}", workflow)
-        self.assertNotRegex(workflow, r"(?m)^    environment: \\{\\{")
+        self.assertNotIn("environment: ${{", workflow)
 
 
 if __name__ == "__main__":
