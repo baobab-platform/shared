@@ -932,10 +932,11 @@ def issue_for_pr(token, root, pr_number, base, head, authority_raw, record, appr
         "routing": route, "evidence": evidence
     }
     try:
-        pr = bound_pr(token, pr_number, base, head)
         current_record = read_authority(
             root, authority_raw, dt.datetime.now(dt.timezone.utc))
         current_approval = verify_release_approval(token, current_record, root)
+        # Re-read refs after the slower approval verification, immediately before publication.
+        pr = bound_pr(token, pr_number, base, head)
     except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError,
             urllib.error.URLError) as error:
         publish_blocked(token, pr_number, base, head, authority_raw, error)
