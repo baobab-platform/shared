@@ -67,3 +67,25 @@ jobs:
               node --test scripts/codespaces/*.node.mjs
             '
 
+  qualification-candidate:
+    name: DEV-10 / Qualification Candidate
+    if: always()
+    needs: [source-matrix, independent-regressions, private-consumer]
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    steps:
+      - name: Evaluate existing DEV-10 evidence without granting authority
+        env:
+          SOURCE: ${{ needs.source-matrix.result }}
+          REGRESSIONS: ${{ needs.independent-regressions.result }}
+          CONSUMER: ${{ needs.private-consumer.result }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'source-matrix=%s\nindependent-regressions=%s\nprivate-consumer=%s\n' "$SOURCE" "$REGRESSIONS" "$CONSUMER"
+          if [[ "$REGRESSIONS" != success || "$CONSUMER" != success || "$SOURCE" != success ]]; then
+            echo "::error::DEV-10 evidence incomplete or unsuccessful; no qualification granted"
+            exit 1
+          fi
+          echo "DEV-10 evidence aggregate passed; candidate only, not protected applicability or programme acceptance"
