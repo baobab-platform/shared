@@ -34,6 +34,7 @@ class ProviderOutageTests(unittest.TestCase):
             "  ref: " + self.provider_ref,
             "  path: .dev10-provider",
             "  persist-credentials: false",
+            "##[group]Getting Git version info",
             "remote: Access to this repository has been disabled by GitHub staff.",
             "##[error]" + fatal,
             "##[group]Removing auth"
