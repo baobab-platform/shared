@@ -635,18 +635,24 @@ def evaluate(token, root, number, base, head):
     acquisition = acquisition_evidence["verified_outage"]
     evidence["provider_acquisition"] = acquisition_evidence
 
+    if source["conclusion"] not in ("success", "failure", "skipped"):
+        return ("action_required", "BLOCKED: source-matrix job is not classifiable",
+                route, evidence)
+    if candidate["conclusion"] not in ("success", "failure"):
+        return ("action_required", "BLOCKED: DEV-10 candidate aggregate is incomplete",
+                route, evidence)
+    expected_candidate = (
+        "success" if all(value == "success" for value in
+                         (source["conclusion"], engineering[-2], engineering[-1]))
+        else "failure"
+    )
+    if candidate["conclusion"] != expected_candidate:
+        return ("failure", "DEV-10 candidate aggregate contradicts its component jobs",
+                route, evidence)
     if dev10_run["conclusion"] == "failure":
-        if source["conclusion"] != "failure":
+        if source["conclusion"] not in ("failure", "skipped"):
             return ("failure",
                     "DEV-10 workflow failed outside the provider source-matrix failure",
-                    route, evidence)
-        if acquisition is False:
-            return ("failure",
-                    "DEV-10 workflow failed and provider acquisition failure is not an authorised outage",
-                    route, evidence)
-        if candidate["conclusion"] not in ("failure", "success"):
-            return ("action_required",
-                    "BLOCKED: DEV-10 candidate result is not terminally classifiable",
                     route, evidence)
 
     experience = []
