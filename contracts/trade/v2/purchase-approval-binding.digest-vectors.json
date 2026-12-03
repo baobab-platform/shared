@@ -82,7 +82,7 @@
         ]
       },
       "canonical_utf8": "{\"buyer_organisation_id\":\"b2borg_synthetic01\",\"canonical_organisation_id\":\"2c8e4f6a-1b3d-4e5f-8a7c-9d0e1f2a3b4c\",\"charges\":[{\"amount_minor\":0,\"component_kind\":\"DUTY_AND_IMPORT_CHARGE\",\"source_reference\":\"duty_001\"},{\"amount_minor\":5000,\"component_kind\":\"HANDLING\",\"source_reference\":\"handling_001\"},{\"amount_minor\":2000,\"component_kind\":\"INSURANCE\",\"source_reference\":\"insurance_001\"},{\"amount_minor\":15000,\"component_kind\":\"SHIPPING\",\"source_reference\":\"shipping_001\"}],\"currency\":{\"code\":\"ZAR\",\"scale\":2},\"incoterm\":\"DAP\",\"lines\":[{\"discount_minor\":-10000,\"line_id\":\"line_001\",\"position\":1,\"product_id\":\"product_001\",\"quantity\":\"2.000\",\"tax_minor\":18000,\"unit_price_minor\":100000,\"variant_id\":\"variant_001\"},{\"discount_minor\":0,\"line_id\":\"line_002\",\"position\":2,\"product_id\":\"product_002\",\"quantity\":\"1.000\",\"tax_minor\":36000,\"unit_price_minor\":200000,\"variant_id\":\"variant_002\"}],\"market_id\":\"zuribeans_za\",\"profile\":\"BAOBAB_TRADE_PURCHASE_APPROVAL_V1\",\"purchase\":{\"id\":\"quote_synthetic01\",\"kind\":\"QUOTATION\",\"version\":12},\"seller_legal_entity_id\":\"SYNTHETIC-LE-01\",\"tenant_id\":\"tn_synthetic01\",\"terms_revision\":\"terms_2026_11_01\"}",
-      "expected_digest": "sha256:77b9d56afb86dee3abce3d770e927e35bdcadbff5c6c746dec56e173be761df3"
+      "expected_digest": "sha256:1450490a40e5f3b4437e7f8033893c87e7d4a1a5be06f84b4a857dc11cff4786"
     },
     {
       "name": "authority-facts-v1",
@@ -145,17 +145,17 @@
           "authenticated_at": "2026-12-03T12:00:00Z",
           "expires_at": "2026-12-03T12:00:30Z"
         },
-        "transaction_digest": "sha256:77b9d56afb86dee3abce3d770e927e35bdcadbff5c6c746dec56e173be761df3",
+        "transaction_digest": "sha256:1450490a40e5f3b4437e7f8033893c87e7d4a1a5be06f84b4a857dc11cff4786",
         "authority_digest": "sha256:ded781750cf9f6b9593295373d4bbe8f268f447746d5c55d95d26f488e3add2d",
         "iam_assurance_operation": "HIGH_VALUE_APPROVAL",
         "valuation_id": "019a0915-a8c0-7000-8000-000000000007",
-        "valuation_digest": "sha256:74fa7dee91404a72b559f3f0197ceef11366480127ff9122463c14a84c8a8ffe",
+        "valuation_digest": "sha256:b04a41feee712d8f514ce1eb10dc97fb79db1876750dcff1a8bb5ed5974f0272",
         "amount_minor": 466000,
         "currency": "ZAR",
         "currency_scale": 2
       },
-      "canonical_utf8": "{\"amount_minor\":466000,\"attempt_id\":\"0b6f2c1e-6d0a-4f43-9c1a-2f1d6b1e9a40\",\"authority_digest\":\"sha256:ded781750cf9f6b9593295373d4bbe8f268f447746d5c55d95d26f488e3add2d\",\"bff_session_binding\":\"sha256:1111111111111111111111111111111111111111111111111111111111111111\",\"challenge\":{\"expires_at\":\"2026-12-03T12:00:30Z\",\"id\":\"challenge_synthetic_01\",\"issued_at\":\"2026-12-03T11:59:00Z\",\"nonce_digest\":\"sha256:630dcd2966c4336691125448bbb25b4ff412a49c732db2c8abc1b8581bd710dd\"},\"currency\":\"ZAR\",\"currency_scale\":2,\"iam_assurance_operation\":\"HIGH_VALUE_APPROVAL\",\"idempotency_key\":\"019a0915-a8c0-7000-8000-000000000004\",\"issuer\":\"https://iam.example.test\",\"operation\":\"trade.purchase-approval.decide\",\"profile\":\"BAOBAB_TRADE_PURCHASE_APPROVAL_V1\",\"proof\":{\"authenticated_at\":\"2026-12-03T12:00:00Z\",\"expires_at\":\"2026-12-03T12:00:30Z\",\"id\":\"proof_synthetic_01\"},\"provider_session_binding\":\"sha256:2222222222222222222222222222222222222222222222222222222222222222\",\"subject\":\"sub_synthetic_01\",\"transaction_digest\":\"sha256:77b9d56afb86dee3abce3d770e927e35bdcadbff5c6c746dec56e173be761df3\",\"valuation_digest\":\"sha256:74fa7dee91404a72b559f3f0197ceef11366480127ff9122463c14a84c8a8ffe\",\"valuation_id\":\"019a0915-a8c0-7000-8000-000000000007\"}",
-      "expected_digest": "sha256:a529149d63a0577026a0088417527457729d8f3be68505220dc670a8ea829587"
+      "canonical_utf8": "{\"amount_minor\":466000,\"attempt_id\":\"0b6f2c1e-6d0a-4f43-9c1a-2f1d6b1e9a40\",\"authority_digest\":\"sha256:ded781750cf9f6b9593295373d4bbe8f268f447746d5c55d95d26f488e3add2d\",\"bff_session_binding\":\"sha256:1111111111111111111111111111111111111111111111111111111111111111\",\"challenge\":{\"expires_at\":\"2026-12-03T12:00:30Z\",\"id\":\"challenge_synthetic_01\",\"issued_at\":\"2026-12-03T11:59:00Z\",\"nonce_digest\":\"sha256:630dcd2966c4336691125448bbb25b4ff412a49c732db2c8abc1b8581bd710dd\"},\"currency\":\"ZAR\",\"currency_scale\":2,\"iam_assurance_operation\":\"HIGH_VALUE_APPROVAL\",\"idempotency_key\":\"019a0915-a8c0-7000-8000-000000000004\",\"issuer\":\"https://iam.example.test\",\"operation\":\"trade.purchase-approval.decide\",\"profile\":\"BAOBAB_TRADE_PURCHASE_APPROVAL_V1\",\"proof\":{\"authenticated_at\":\"2026-12-03T12:00:00Z\",\"expires_at\":\"2026-12-03T12:00:30Z\",\"id\":\"proof_synthetic_01\"},\"provider_session_binding\":\"sha256:2222222222222222222222222222222222222222222222222222222222222222\",\"subject\":\"sub_synthetic_01\",\"transaction_digest\":\"sha256:1450490a40e5f3b4437e7f8033893c87e7d4a1a5be06f84b4a857dc11cff4786\",\"valuation_digest\":\"sha256:b04a41feee712d8f514ce1eb10dc97fb79db1876750dcff1a8bb5ed5974f0272\",\"valuation_id\":\"019a0915-a8c0-7000-8000-000000000007\"}",
+      "expected_digest": "sha256:704fca4e67207e2f9d039fa56466d3aed7cc77a8ef3e59df3ce57d2e46f87a1e"
     },
     {
       "name": "buyer-commitment-valuation-existing-profile",
@@ -211,10 +211,10 @@
         "maximum_commitment_reference": null,
         "resource_id": "quote_synthetic01",
         "resource_version": 12,
-        "transaction_digest": "sha256:77b9d56afb86dee3abce3d770e927e35bdcadbff5c6c746dec56e173be761df3"
+        "transaction_digest": "sha256:1450490a40e5f3b4437e7f8033893c87e7d4a1a5be06f84b4a857dc11cff4786"
       },
-      "canonical_utf8": "{\"basis\":\"FINAL_PRICED\",\"buyer_commitment_amount_minor\":466000,\"components\":[{\"amount_minor\":0,\"component_kind\":\"DUTY_AND_IMPORT_CHARGE\",\"determination\":\"FINAL\",\"source_reference\":\"duty_001\"},{\"amount_minor\":5000,\"component_kind\":\"HANDLING\",\"determination\":\"FINAL\",\"source_reference\":\"handling_001\"},{\"amount_minor\":2000,\"component_kind\":\"INSURANCE\",\"determination\":\"FINAL\",\"source_reference\":\"insurance_001\"},{\"amount_minor\":-10000,\"component_kind\":\"ITEM_DISCOUNT\",\"determination\":\"FINAL\",\"source_reference\":\"line_001_discount\"},{\"amount_minor\":400000,\"component_kind\":\"MERCHANDISE\",\"determination\":\"FINAL\",\"source_reference\":\"quote_line_merchandise\"},{\"amount_minor\":15000,\"component_kind\":\"SHIPPING\",\"determination\":\"FINAL\",\"source_reference\":\"shipping_001\"},{\"amount_minor\":54000,\"component_kind\":\"TAX\",\"determination\":\"FINAL\",\"source_reference\":\"quote_tax\"}],\"currency\":\"ZAR\",\"maximum_commitment_reference\":null,\"resource_id\":\"quote_synthetic01\",\"resource_version\":12,\"transaction_digest\":\"sha256:77b9d56afb86dee3abce3d770e927e35bdcadbff5c6c746dec56e173be761df3\"}",
-      "expected_digest": "sha256:74fa7dee91404a72b559f3f0197ceef11366480127ff9122463c14a84c8a8ffe"
+      "canonical_utf8": "{\"basis\":\"FINAL_PRICED\",\"buyer_commitment_amount_minor\":466000,\"components\":[{\"amount_minor\":0,\"component_kind\":\"DUTY_AND_IMPORT_CHARGE\",\"determination\":\"FINAL\",\"source_reference\":\"duty_001\"},{\"amount_minor\":5000,\"component_kind\":\"HANDLING\",\"determination\":\"FINAL\",\"source_reference\":\"handling_001\"},{\"amount_minor\":2000,\"component_kind\":\"INSURANCE\",\"determination\":\"FINAL\",\"source_reference\":\"insurance_001\"},{\"amount_minor\":-10000,\"component_kind\":\"ITEM_DISCOUNT\",\"determination\":\"FINAL\",\"source_reference\":\"line_001_discount\"},{\"amount_minor\":400000,\"component_kind\":\"MERCHANDISE\",\"determination\":\"FINAL\",\"source_reference\":\"quote_line_merchandise\"},{\"amount_minor\":15000,\"component_kind\":\"SHIPPING\",\"determination\":\"FINAL\",\"source_reference\":\"shipping_001\"},{\"amount_minor\":54000,\"component_kind\":\"TAX\",\"determination\":\"FINAL\",\"source_reference\":\"quote_tax\"}],\"currency\":\"ZAR\",\"maximum_commitment_reference\":null,\"resource_id\":\"quote_synthetic01\",\"resource_version\":12,\"transaction_digest\":\"sha256:1450490a40e5f3b4437e7f8033893c87e7d4a1a5be06f84b4a857dc11cff4786\"}",
+      "expected_digest": "sha256:b04a41feee712d8f514ce1eb10dc97fb79db1876750dcff1a8bb5ed5974f0272"
     }
   ],
   "replay_vectors": [
@@ -227,7 +227,7 @@
         "attempt_id": "0b6f2c1e-6d0a-4f43-9c1a-2f1d6b1e9a40",
         "idempotency_key": "019a0915-a8c0-7000-8000-000000000004",
         "proof_id": "proof_synthetic_01",
-        "binding_digest": "sha256:a529149d63a0577026a0088417527457729d8f3be68505220dc670a8ea829587"
+        "binding_digest": "sha256:704fca4e67207e2f9d039fa56466d3aed7cc77a8ef3e59df3ce57d2e46f87a1e"
       },
       "incoming": {
         "approval_id": "b2bapr_synthetic01",
@@ -235,7 +235,7 @@
         "attempt_id": "0b6f2c1e-6d0a-4f43-9c1a-2f1d6b1e9a40",
         "idempotency_key": "019a0915-a8c0-7000-8000-000000000004",
         "proof_id": "proof_synthetic_01",
-        "binding_digest": "sha256:a529149d63a0577026a0088417527457729d8f3be68505220dc670a8ea829587"
+        "binding_digest": "sha256:704fca4e67207e2f9d039fa56466d3aed7cc77a8ef3e59df3ce57d2e46f87a1e"
       },
       "expected": "RETURN_ORIGINAL_OUTCOME"
     },
@@ -248,7 +248,7 @@
         "attempt_id": "0b6f2c1e-6d0a-4f43-9c1a-2f1d6b1e9a40",
         "idempotency_key": "019a0915-a8c0-7000-8000-000000000004",
         "proof_id": "proof_synthetic_01",
-        "binding_digest": "sha256:a529149d63a0577026a0088417527457729d8f3be68505220dc670a8ea829587"
+        "binding_digest": "sha256:704fca4e67207e2f9d039fa56466d3aed7cc77a8ef3e59df3ce57d2e46f87a1e"
       },
       "incoming": {
         "approval_id": "b2bapr_synthetic01",
@@ -269,7 +269,7 @@
         "attempt_id": "0b6f2c1e-6d0a-4f43-9c1a-2f1d6b1e9a40",
         "idempotency_key": "019a0915-a8c0-7000-8000-000000000004",
         "proof_id": "proof_synthetic_01",
-        "binding_digest": "sha256:a529149d63a0577026a0088417527457729d8f3be68505220dc670a8ea829587"
+        "binding_digest": "sha256:704fca4e67207e2f9d039fa56466d3aed7cc77a8ef3e59df3ce57d2e46f87a1e"
       },
       "incoming": {
         "approval_id": "b2bapr_synthetic01",
@@ -290,7 +290,7 @@
         "attempt_id": "0b6f2c1e-6d0a-4f43-9c1a-2f1d6b1e9a40",
         "idempotency_key": "019a0915-a8c0-7000-8000-000000000004",
         "proof_id": "proof_synthetic_01",
-        "binding_digest": "sha256:a529149d63a0577026a0088417527457729d8f3be68505220dc670a8ea829587"
+        "binding_digest": "sha256:704fca4e67207e2f9d039fa56466d3aed7cc77a8ef3e59df3ce57d2e46f87a1e"
       },
       "incoming": {
         "approval_id": "b2bapr_synthetic01",
