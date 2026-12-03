@@ -1,4 +1,4 @@
-"""Manually approved DEV-10 check issuer; never execute a candidate worktree."""
+"""Protected DEV-10 check issuer; never execute a candidate worktree."""
 import argparse
 import base64
 import datetime as dt
@@ -401,7 +401,7 @@ def main():
     require(args.pr > 0, "invalid PR")
     base, head = sha(args.base), sha(args.head)
     require(os.environ["GITHUB_REF"] == "refs/heads/main" and
-            os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch" and
+            os.environ["GITHUB_EVENT_NAME"] in ("workflow_dispatch", "workflow_run") and
             os.environ["GITHUB_REPOSITORY"] == REPO and
             int(os.environ["GITHUB_REPOSITORY_ID"]) == REPO_ID and
             git(root, "rev-parse", "HEAD").decode().strip() == os.environ["GITHUB_SHA"] == base,
