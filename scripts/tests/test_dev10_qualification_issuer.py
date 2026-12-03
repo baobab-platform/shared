@@ -383,6 +383,8 @@ class TerminalEvidenceTests(unittest.TestCase):
                 "token", {job["name"]: job}, job["name"], source_head)
         self.assertEqual(result["check_run_id"], 2)
         self.assertEqual(result["check_conclusion"], "success")
+        with self.assertRaises(ValueError):
+            issuer.checked_job("token", {}, job["name"], source_head)
 
         for change in (
             {"head_sha": source_head},
