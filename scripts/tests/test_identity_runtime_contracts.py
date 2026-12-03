@@ -158,5 +158,32 @@ class SessionRiskObservationShape(unittest.TestCase):
                 self.assertFalse(validator.is_valid(self.observation | patch))
 
 
+    def test_session_risk_proposal_stays_private_until_owner_and_runtime_acceptance(self):
+        identity = m.IDENTITY
+        readme = (identity / "README.md").read_text(encoding="utf-8")
+        capabilities = (identity / "capabilities.yaml").read_text(encoding="utf-8")
+        authority_policy = (identity / "runtime-authority-policy.yaml").read_text(encoding="utf-8")
+
+        self.assertIn("Owner acceptance register", readme)
+        self.assertIn("No cross-repository owner acceptance is recorded", readme)
+        self.assertIn("Runtime qualification matrix — not implemented by this proposal", readme)
+        for scenario in (
+            "single-use nonce/replay semantics",
+            "source generation",
+            "trusted clock reversal",
+            "outside the freshness window",
+            "source-generation change without verified reset",
+            "revoked key/credential",
+            "Missing, unavailable, partial or contradictory risk/recovery evidence",
+            "Provider session IDs or original references exposed to browser",
+        ):
+            with self.subTest(scenario=scenario):
+                self.assertIn(scenario, readme)
+
+        # The schema is deliberately additive and must not become a capability,
+        # workload grant, runtime facet or provider binding in this proposal.
+        self.assertNotIn("session-risk-observation", capabilities)
+        self.assertNotIn("session-risk", authority_policy)
+
 if __name__ == '__main__':
     unittest.main()
