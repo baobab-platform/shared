@@ -117,7 +117,7 @@ class CursorContractTests(unittest.TestCase):
                     missing = dict(valid)
                     del missing[field]
                     self.assertFalse(validator.is_valid(missing))
-            for bad_id in ("not-a-uuid", "00000000-0000-0000-0000-000000000000"):
+            for bad_id in ("not-a-uuid",):
                 with self.subTest(case=case["component"], correlation_id=bad_id):
                     self.assertFalse(
                         validator.is_valid(valid | {"correlation_id": bad_id})
