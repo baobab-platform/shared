@@ -175,3 +175,109 @@ qualifies, and `baobab-control-plane` is never a profile audience.
 
 `validate-authorization-contracts.rb` enforces all of this, and no workload
 holds a profile yet. Run `python scripts/tests/test_authorization_contracts.py`.
+
+## Proposed private current-session risk observation
+
+`session-risk-observation.schema.json` describes the private exchange used by
+the candidate reader in IAM #202. The schema is a non-authorising proposal for
+design review and shape tests. Production consumers require an IAM Security
+and CP-approved producer and transport profile, plus evidence from the actual
+recovery source. It has no public route, catalogue binding,
+or issuance, recovery, step-up, privileged approval or business authority.
+
+- The consumer records request start and response receipt using a trusted
+  UTC clock. `observed_at` is the producer's time of the current risk
+  readback for this request. It must fall between start and receipt,
+  inclusive.
+  `recovery_checked_through` is the time through which the authoritative
+  recovery stream has been verified complete for the same session binding.
+  It must be at or before `observed_at`. Both times must be within the
+  preceding 30 seconds at receipt (age exactly 30 seconds is in bounds).
+  Compare instants including their offsets. The candidate reader allows no future
+  clock skew and refuses clock reversal. Further freshness checks use the
+  earlier timestamp so they never extend the watermark's lifetime.
+- A timestamp is insufficient to establish completeness. The producer must
+  resolve the authoritative recovery source and its partitions for the
+  bound session and retain the source generation, cursor positions and
+  gap-free readback behind `recovery_reference`. An unknown partition,
+  incomplete history, cursor regression or unverified reset precludes a
+  clear observation. Owners must qualify this evidence before consumption.
+- Use an authenticated private channel and a separately governed workload
+  grant. Bind each response to the expected producer, the exact outstanding
+  request tuple and a fresh, single-attempt nonce. An echoed nonce only
+  correlates the exchange. IAM Security and CP must review the transport
+  trust profile, credential rotation, revocation and replay behavior before
+  an exact-source consumer is approved.
+- Resolve Principal and tenant from current trusted authority using the bound
+  issuer, subject and provider session. The observation is an advisory risk
+  input. It cannot supply tenant, Principal, recovery or approval authority.
+  A fresh response from an unexpected producer or for a different request
+  fails closed, even if its JSON and nonce are valid.
+- Missing, stale, incomplete, contradictory, unavailable, unauthorized or
+  revoked evidence refuses assurance. A `hold` or `suspicious` observation
+  does not satisfy a clear-recovery requirement. Keep provider session IDs
+  and raw references within the server boundary. Retain original evidence
+  in restricted custody with access logging and owner-defined retention.
+  Exclude it from browser responses, routine logs, telemetry dimensions and
+  business events.
+
+JSON Schema only checks wire shape. Run
+`python scripts/tests/test_identity_runtime_contracts.py` for the shape tests
+and synthetic request/response correlation and clock-boundary tests. Passing
+those tests does not authenticate a producer, verify recovery completeness or
+demonstrate replay protection.
+
+### Owner acceptance register — required before any consumer adoption
+
+This register records the approval boundary, not an assertion that approval has
+been obtained. **No cross-repository owner acceptance is recorded by this
+Shared proposal.** IAM #202 is the reader companion; its source alone does not
+qualify the producer or supply owner sign-off.
+
+| Owner | Required agreement | Required evidence |
+| --- | --- | --- |
+| Shared identity-contract owner | Exact request/response tuple, operation vocabulary, timestamp semantics, error/failure vocabulary, compatibility and versioning | Approval against the exact Shared schema and README revision |
+| IAM Security / risk authority owner | Producer identity, authenticated transport, workload identity and least-privilege grant, exact request/response binding, single-use nonce/replay semantics, risk-state meaning and fail-closed mapping | IAM-owned decision/review record plus source-pinned producer tests |
+| IAM recovery-source owner | Authoritative source, source generation, partition inventory, cursor identity/positions, gap detection, reset/regression handling and completeness proof | Original source evidence and positive/negative recovery-cursor tests |
+| CP identity/runtime owner | Current Principal and tenant resolution, exact current-session binding, trusted clock, current authority/revocation checks and consumer denial behaviour | CP-owned decision/review record plus exact-source integration tests |
+| IAM cryptographic / Infrastructure owner | Private trust anchor, certificate/workload credential custody, rotation, overlap, revocation and emergency response | Approved trust profile and rotation/revocation test evidence |
+| IAM Privacy / security-operations owner | Classification, minimum disclosure, restricted evidence access, access audit, retention and telemetry exclusions | Approved retention/access policy and leakage/access-control tests |
+| Consuming service owner | Exact schema pin, operation-specific use, no browser exposure and no conversion of risk evidence into business authority | Consumer-owned approval and end-to-end negative tests |
+
+An acknowledgement MUST identify the exact Shared schema revision and be
+recorded in the owning repository. Shared review approval, a requested
+reviewer, a linked implementation PR, or silence does not substitute for an
+owner decision. Any unrecorded or disputed agreement remains outstanding.
+
+### Runtime qualification matrix — not implemented by this proposal
+
+The following tests MUST run in the IAM producer and CP/consumer implementation
+repositories against the actual source-pinned composition before any consumer
+adopts this contract. They are not claimed as passing by Shared's schema tests.
+
+| Scenario | Required result |
+| --- | --- |
+| Valid, authenticated producer; exact outstanding request tuple; current session; complete recovery source; timestamps within the 30-second window | Accept only as an advisory observation for the bound operation; it grants no authority |
+| Unknown, forged or unexpected producer; untrusted transport identity; unknown or revoked key/credential | Refuse assurance; never interpret as low/clear |
+| Issuer, subject, Principal, tenant, session or operation mismatch | Reject the response and preserve the denial reason without disclosing sensitive identifiers |
+| Reused, expired, mismatched or concurrently consumed nonce | Reject; a nonce is single-attempt and cannot replay a prior observation |
+| `observed_at` before request start, after response receipt, or outside the freshness window | Reject |
+| Future timestamp, trusted-clock reversal or untrusted clock source | Reject |
+| `recovery_checked_through` after `observed_at`, stale at receipt or regressing | Refuse clear recovery |
+| Missing/unknown source partition, source-generation change without verified reset, cursor gap, regression or incomplete readback | Refuse clear recovery |
+| Missing, unavailable, partial or contradictory risk/recovery evidence | Fail closed; absence is not `low` or `clear` |
+| Credential/key rotation and revocation during a request or between requests | Apply the current trust state; revoked credentials cannot authenticate a response |
+| Provider session IDs or original references exposed to browser, ordinary logs, telemetry dimensions or business events | Test fails; evidence remains in restricted server-side custody |
+| Unauthorized evidence access or retention beyond the approved purpose/period | Deny and emit the required restricted audit evidence |
+
+A positive test MUST retain source identity, source generation/partition/cursor
+identity, exact request binding, trusted start/receipt times, policy revision
+and original evidence references in restricted evidence custody. Negative
+tests MUST prove that no failure path returns a default observation,
+reuses an earlier observation, or downgrades unknown evidence to `clear`.
+
+Until the owner agreements and runtime matrix are independently satisfied,
+this remains a private, additive schema proposal. It does not register a
+capability, allocate a workload grant, mount a route, enable a producer,
+establish a CP binding, or authorize recovery, step-up, privileged execution
+or business activity.
