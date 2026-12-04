@@ -1,8 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Draft content listing continuation problem",
+  "title": "ADR-SHARED-046 content listing continuation problem",
+  "description": "Closed RFC 9457 problem shape for an authorized content-list continuation failure. The base problem-details schema supplies the common required fields and rejects unknown properties.",
   "allOf": [
-    { "$ref": "https://contracts.baobab-platform.com/errors/v1/problem-details.schema.json" }
+    {
+      "$ref": "https://contracts.baobab-platform.com/errors/v1/problem-details.schema.json"
+    }
   ],
   "properties": {
     "retryable": { "const": false },
@@ -17,6 +20,8 @@
   ],
   "$defs": {
     "invalid": {
+      "title": "Invalid cursor",
+      "required": ["status", "code", "type", "title"],
       "properties": {
         "status": { "const": 400 },
         "code": { "const": "INVALID_CURSOR" },
@@ -25,6 +30,8 @@
       }
     },
     "snapshotUnavailable": {
+      "title": "Cursor snapshot unavailable",
+      "required": ["status", "code", "type", "title"],
       "properties": {
         "status": { "const": 409 },
         "code": { "const": "CURSOR_SNAPSHOT_UNAVAILABLE" },
@@ -33,6 +40,8 @@
       }
     },
     "expired": {
+      "title": "Cursor expired",
+      "required": ["status", "code", "type", "title"],
       "properties": {
         "status": { "const": 410 },
         "code": { "const": "CURSOR_EXPIRED" },
