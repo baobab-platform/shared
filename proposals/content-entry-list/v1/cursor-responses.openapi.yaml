@@ -1,0 +1,87 @@
+openapi: 3.1.0
+info:
+  title: ADR-SHARED-046 content listing continuation responses
+  version: 0.2.0
+  description: >-
+    Proposal-only reusable response components. No operation, route, server,
+    security scheme, provider binding, or canonical registration is defined.
+paths: {}
+components:
+  headers:
+    CursorCacheControl:
+      description: Every cursor failure response is non-cacheable.
+      required: true
+      schema:
+        type: string
+        const: no-store
+  responses:
+    InvalidCursor:
+      description: >-
+        HTTP 400 — malformed, tampered, cross-context, cross-query, wrong-version,
+        or otherwise incorrectly bound cursor. These cases are indistinguishable.
+      x-baobab-http-status: 400
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/CursorCacheControl"
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: ./cursor-problem.schema.json
+              - $ref: ./cursor-problem.schema.json#/$defs/invalid
+          examples:
+            invalidCursor:
+              summary: Invalid cursor without binding diagnostics
+              value:
+                status: 400
+                code: INVALID_CURSOR
+                type: https://docs.baobab-platform.com/problems/invalid-cursor
+                title: Invalid cursor
+                retryable: false
+                correlation_id: 0b6f2c1e-6d0a-4f43-9c1a-2f1d6b1e9a40
+    CursorSnapshotUnavailable:
+      description: >-
+        HTTP 409 — the original snapshot cannot be served under current
+        publication, temporal, inheritance, or scope policy.
+      x-baobab-http-status: 409
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/CursorCacheControl"
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: ./cursor-problem.schema.json
+              - $ref: ./cursor-problem.schema.json#/$defs/snapshotUnavailable
+          examples:
+            snapshotUnavailable:
+              summary: Original snapshot unavailable without snapshot details
+              value:
+                status: 409
+                code: CURSOR_SNAPSHOT_UNAVAILABLE
+                type: https://docs.baobab-platform.com/problems/cursor-snapshot-unavailable
+                title: Cursor snapshot unavailable
+                retryable: false
+                correlation_id: 0b6f2c1e-6d0a-4f43-9c1a-2f1d6b1e9a40
+    CursorExpired:
+      description: HTTP 410 — the server-controlled cursor validity window ended.
+      x-baobab-http-status: 410
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/CursorCacheControl"
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: ./cursor-problem.schema.json
+              - $ref: ./cursor-problem.schema.json#/$defs/expired
+          examples:
+            cursorExpired:
+              summary: Expired cursor without validity or snapshot details
+              value:
+                status: 410
+                code: CURSOR_EXPIRED
+                type: https://docs.baobab-platform.com/problems/cursor-expired
+                title: Cursor expired
+                retryable: false
+                correlation_id: 0b6f2c1e-6d0a-4f43-9c1a-2f1d6b1e9a40

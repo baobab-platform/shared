@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ADR-SHARED-046 content listing continuation problem",
+  "description": "Closed RFC 9457 problem shape for an authorized content-list continuation failure. The base problem-details schema supplies the common required fields and rejects unknown properties.",
+  "allOf": [
+    {
+      "$ref": "https://contracts.baobab-platform.com/errors/v1/problem-details.schema.json"
+    }
+  ],
+  "properties": {
+    "retryable": { "const": false },
+    "detail": false,
+    "instance": false,
+    "errors": false
+  },
+  "oneOf": [
+    { "$ref": "#/$defs/invalid" },
+    { "$ref": "#/$defs/snapshotUnavailable" },
+    { "$ref": "#/$defs/expired" }
+  ],
+  "$defs": {
+    "invalid": {
+      "title": "Invalid cursor",
+      "required": ["status", "code", "type", "title"],
+      "properties": {
+        "status": { "const": 400 },
+        "code": { "const": "INVALID_CURSOR" },
+        "type": { "const": "https://docs.baobab-platform.com/problems/invalid-cursor" },
+        "title": { "const": "Invalid cursor" }
+      }
+    },
+    "snapshotUnavailable": {
+      "title": "Cursor snapshot unavailable",
+      "required": ["status", "code", "type", "title"],
+      "properties": {
+        "status": { "const": 409 },
+        "code": { "const": "CURSOR_SNAPSHOT_UNAVAILABLE" },
+        "type": { "const": "https://docs.baobab-platform.com/problems/cursor-snapshot-unavailable" },
+        "title": { "const": "Cursor snapshot unavailable" }
+      }
+    },
+    "expired": {
+      "title": "Cursor expired",
+      "required": ["status", "code", "type", "title"],
+      "properties": {
+        "status": { "const": 410 },
+        "code": { "const": "CURSOR_EXPIRED" },
+        "type": { "const": "https://docs.baobab-platform.com/problems/cursor-expired" },
+        "title": { "const": "Cursor expired" }
+      }
+    }
+  }
+}
