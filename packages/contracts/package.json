@@ -22,11 +22,11 @@
     "@grpc/grpc-js": "1.14.7",
     "google-protobuf": "4.0.3",
     "graphql": "17.1.0",
-    "ts-proto": "2.23.9",
+    "ts-proto": "2.23.13",
     "uuid": "^14.0.3"
   },
   "devDependencies": {
-    "@bufbuild/buf": "1.75.0",
+    "@bufbuild/buf": "1.76.0",
     "@graphql-codegen/core": "7.0.0",
     "@graphql-codegen/typescript": "7.0.1",
     "tsup": "9.0.0",
