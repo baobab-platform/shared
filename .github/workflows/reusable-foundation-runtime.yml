@@ -121,7 +121,7 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: hashicorp/setup-terraform@b75000b53e9ce4de2b4712237bbdb711bdc92aba # v4.0.1+12 (main, 2026-09-07)
+      - uses: hashicorp/setup-terraform@396194a55ce701327281436840322fd72358e09b # v4.0.1+12 (main, 2026-09-07)
         with:
           terraform_wrapper: false
       - name: Format and validate Terraform modules
